@@ -245,18 +245,25 @@ Built as a demonstration of full-stack development with React and Django.
 - React + Vite documentation
 - Tailwind CSS for styling utilities
 - Lucide React for beautiful icons
-# Deploying to Render
+# Deploying to Render with Neon PostgreSQL
 
-The repository includes `render.yaml`, which provisions a free Render PostgreSQL database and a Django web service in Singapore. In Render, choose **New > Blueprint**, connect this repository, and select the file. Render generates `SECRET_KEY`, connects `DATABASE_URL`, runs migrations, and loads the one-time demo content.
+This project is deployed manually on Render (no Blueprint). First, create a Neon PostgreSQL database and copy its connection string. Keep this value secret; do not add it to Git.
 
-After the API is deployed, create a separate **Static Site** for the frontend:
+Create a **Web Service** for the API with these settings:
 
-- Repository: this repository
-- Branch: `main`
-- Root Directory: `frontend`
-- Build Command: `npm ci && npm run build`
-- Publish Directory: `dist`
-- Environment Variable: `VITE_API_ORIGIN=https://<your-api-service>.onrender.com`
+- Repository: this repository; branch: `main`; root directory: `backend`
+- Runtime: Python 3
+- Build command: `pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate`
+- Start command: `gunicorn realestate_project.wsgi:application --bind 0.0.0.0:$PORT`
+- Health check path: `/api/properties/`
+- Environment variables: `DATABASE_URL` (the Neon connection string), `SECRET_KEY` (use Render's Generate button), and `DEBUG=false`
 
-The free Render PostgreSQL plan is suitable for a demo but expires after 30 days. Uploaded media is not durable on a free web service; use cloud object storage before relying on admin uploads in production.
+After the API is live, create a **Static Site** for the frontend:
+
+- Repository: this repository; branch: `main`; root directory: `frontend`
+- Build command: `npm ci && npm run build`
+- Publish directory: `dist`
+- Environment variable: `VITE_API_ORIGIN=https://<your-api-service>.onrender.com`
+
+The initial migration loads the demo content exactly once. Uploaded media is not durable on Render's free web service; use cloud object storage before relying on admin uploads in production.
 
