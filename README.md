@@ -167,7 +167,18 @@ A modern, production-ready full-stack real estate agency landing page built with
 ### Admin Panel
 1. Access admin at `http://localhost:8000/admin`
 2. Login with superuser credentials
-3. Manage properties, agents, testimonials, and inquiries
+3. Manage properties, agents, testimonials, neighborhoods, and homepage statistics
+4. Edit **Site settings** for the brand, hero, section titles, contact information, footer, social links, and assistant copy
+5. Edit **Website content** for the remaining visible UI labels and optional images
+6. Edit **Inquiry type options** to control the labels in the customer inquiry dropdown
+7. Edit an **Inquiry** and change its workflow stage to send the customer the corresponding status email
+8. Edit **Inquiry email templates** to change the subject and body for every inquiry stage
+
+### Inquiry workflow and customer emails
+
+The customer form supports Buying a Property, Selling a Property, Renting a Property, Scheduling a Tour, and Booking a Property. The public API sends an acknowledgement when a request is created. In Admin > Inquiries, changing a stage sends the customer an additional email.
+
+Available stages are New inquiry, Buying, Selling, Renting, Tour scheduled, Property booked, Completed, and Cancelled. The email copy is managed in Admin > Inquiry email templates. Configure SMTP variables described in [backend/EMAIL_SETUP.md](backend/EMAIL_SETUP.md) on Render before sending production emails.
 
 ### Adding Properties
 1. Go to Admin > Properties > Add Property

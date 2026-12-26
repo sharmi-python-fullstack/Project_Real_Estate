@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { X, Bed, Bath, Square, MapPin, ChevronLeft, ChevronRight } from 'lucide-react';
 import { getMediaUrl } from '../services/api';
+import { contentText } from '../services/content';
 
-const PropertyModal = ({ property, onClose, onScheduleTour }) => {
+const PropertyModal = ({ property, onClose, onScheduleTour, settings }) => {
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
 
   if (!property) return null;
@@ -104,23 +105,23 @@ const PropertyModal = ({ property, onClose, onScheduleTour }) => {
             <div className="text-center">
               <Bed className="w-8 h-8 text-primary-600 mx-auto mb-2" />
               <div className="text-2xl font-bold text-primary-900">{property.bedrooms}</div>
-              <div className="text-sm text-gray-600">Bedrooms</div>
+              <div className="text-sm text-gray-600">{contentText(settings, 'property-bedrooms', 'Bedrooms')}</div>
             </div>
             <div className="text-center">
               <Bath className="w-8 h-8 text-primary-600 mx-auto mb-2" />
               <div className="text-2xl font-bold text-primary-900">{property.bathrooms}</div>
-              <div className="text-sm text-gray-600">Bathrooms</div>
+              <div className="text-sm text-gray-600">{contentText(settings, 'property-bathrooms', 'Bathrooms')}</div>
             </div>
             <div className="text-center">
               <Square className="w-8 h-8 text-primary-600 mx-auto mb-2" />
               <div className="text-2xl font-bold text-primary-900">{property.area_sqft}</div>
-              <div className="text-sm text-gray-600">Square Feet</div>
+              <div className="text-sm text-gray-600">{contentText(settings, 'property-area', 'Square Feet')}</div>
             </div>
           </div>
 
           {/* Description */}
           <div className="mb-6">
-            <h3 className="text-2xl font-bold text-primary-900 mb-4">About This Property</h3>
+            <h3 className="text-2xl font-bold text-primary-900 mb-4">{contentText(settings, 'property-about-heading', 'About This Property')}</h3>
             <p className="text-gray-700 leading-relaxed whitespace-pre-line">
               {property.description}
             </p>
@@ -131,7 +132,7 @@ const PropertyModal = ({ property, onClose, onScheduleTour }) => {
             onClick={() => onScheduleTour(property)}
             className="w-full btn-primary text-lg py-4"
           >
-            Schedule a Tour for This Property
+            {contentText(settings, 'property-tour-cta', 'Schedule a Tour for This Property')}
           </button>
         </div>
       </div>

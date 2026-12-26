@@ -3,15 +3,18 @@ from django.db import transaction
 
 from .models import (
     Agent,
+    InquiryEmailTemplate,
     Inquiry,
+    InquiryTypeOption,
     Neighborhood,
     Property,
     PropertyImage,
     SiteSettings,
     SiteStat,
     Testimonial,
+    WebsiteContent,
 )
-from .services import send_property_sold_notifications
+from .services import send_inquiry_stage_email, send_property_sold_notifications
 
 
 admin.site.site_header = 'Nelo Real Estates Administration'
@@ -82,11 +85,66 @@ class TestimonialAdmin(admin.ModelAdmin):
 
 @admin.register(Inquiry)
 class InquiryAdmin(admin.ModelAdmin):
-    list_display = ['full_name', 'email', 'inquiry_type', 'property', 'created_at']
-    list_filter = ['inquiry_type', 'created_at']
+    list_display = ['full_name', 'email', 'inquiry_type', 'stage', 'property', 'created_at']
+    list_filter = ['inquiry_type', 'stage', 'created_at']
     search_fields = ['full_name', 'email', 'message']
-    readonly_fields = ['created_at']
+    readonly_fields = ['created_at', 'last_stage_email_sent_at']
     date_hierarchy = 'created_at'
+    list_editable = ['stage']
+    fieldsets = (
+        ('Customer', {
+            'fields': ('full_name', 'email', 'phone')
+        }),
+        ('Request', {
+            'fields': ('inquiry_type', 'property', 'message')
+        }),
+        ('Workflow and customer email', {
+            'fields': ('stage', 'stage_note', 'last_stage_email_sent_at'),
+            'description': 'Changing the stage sends this customer the matching Inquiry email template after the record is saved.',
+        }),
+        ('Record details', {
+            'fields': ('created_at',)
+        }),
+    )
+
+    def save_model(self, request, obj, form, change):
+        previous_stage = None
+        if change and obj.pk:
+            previous_stage = Inquiry.objects.filter(pk=obj.pk).values_list('stage', flat=True).first()
+
+        super().save_model(request, obj, form, change)
+
+        if not change or previous_stage != obj.stage:
+            inquiry_id = obj.pk
+            transaction.on_commit(
+                lambda: send_inquiry_stage_email(Inquiry.objects.get(pk=inquiry_id))
+            )
+            self.message_user(
+                request,
+                f'A {obj.get_stage_display().lower()} email will be sent to {obj.email}.',
+                level=messages.INFO,
+            )
+
+
+@admin.register(InquiryTypeOption)
+class InquiryTypeOptionAdmin(admin.ModelAdmin):
+    list_display = ['label', 'code', 'is_active', 'sort_order']
+    list_editable = ['is_active', 'sort_order']
+    list_filter = ['is_active']
+    ordering = ['sort_order', 'id']
+
+
+@admin.register(InquiryEmailTemplate)
+class InquiryEmailTemplateAdmin(admin.ModelAdmin):
+    list_display = ['stage', 'subject']
+    search_fields = ['subject', 'body']
+    fieldsets = (
+        ('Workflow stage', {'fields': ('stage',)}),
+        ('Email content', {
+            'fields': ('subject', 'body'),
+            'description': 'Use the placeholders listed below the body field to personalize each email.',
+        }),
+    )
 
 
 @admin.register(SiteSettings)
@@ -134,3 +192,18 @@ class NeighborhoodAdmin(admin.ModelAdmin):
     list_display = ['name', 'sort_order']
     list_editable = ['sort_order']
     ordering = ['sort_order']
+
+
+@admin.register(WebsiteContent)
+class WebsiteContentAdmin(admin.ModelAdmin):
+    list_display = ['label', 'key', 'has_image', 'sort_order']
+    list_editable = ['sort_order']
+    search_fields = ['label', 'key', 'text']
+    ordering = ['sort_order', 'key']
+
+    def get_readonly_fields(self, request, obj=None):
+        return ['key'] if obj else []
+
+    @admin.display(boolean=True, description='Image')
+    def has_image(self, obj):
+        return bool(obj.image or obj.image_fallback_url)

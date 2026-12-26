@@ -1,12 +1,13 @@
 import React from 'react';
 import { Bed, Bath, Square, MapPin } from 'lucide-react';
 import { getMediaUrl } from '../services/api';
+import { contentText } from '../services/content';
 
-const PropertyGrid = ({ properties, onPropertyClick }) => {
+const PropertyGrid = ({ properties, onPropertyClick, settings }) => {
   if (!properties || properties.length === 0) {
     return (
       <div className="text-center py-12">
-        <p className="text-xl text-gray-600">No properties found matching your criteria.</p>
+        <p className="text-xl text-gray-600">{contentText(settings, 'properties-empty', 'No properties found matching your criteria.')}</p>
       </div>
     );
   }
@@ -66,7 +67,7 @@ const PropertyGrid = ({ properties, onPropertyClick }) => {
             {/* Featured Badge */}
             {property.is_featured && (
               <div className="absolute top-4 right-4 bg-accent-500 text-white px-4 py-2 rounded-full text-sm font-semibold">
-                Featured
+                {contentText(settings, 'property-featured', 'Featured')}
               </div>
             )}
           </div>
@@ -101,7 +102,7 @@ const PropertyGrid = ({ properties, onPropertyClick }) => {
             </div>
 
             <button className="w-full mt-4 btn-primary">
-              View Details
+              {contentText(settings, 'property-view-details', 'View Details')}
             </button>
           </div>
         </div>

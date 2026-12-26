@@ -12,6 +12,7 @@ import PropertyModal from '../components/PropertyModal';
 import StatsBar from '../components/StatsBar';
 import TestimonialSection from '../components/TestimonialSection';
 import { getProperties, getPropertyBySlug, getSiteSettings } from '../services/api';
+import { contentText } from '../services/content';
 
 const Home = () => {
   const [properties, setProperties] = useState([]);
@@ -34,7 +35,7 @@ const Home = () => {
   };
 
   useEffect(() => {
-    fetchProperties({ is_featured: 'true' });
+    fetchProperties();
     getSiteSettings().then(setSettings).catch((error) => console.error('Failed to fetch site settings:', error));
   }, []);
 
@@ -64,7 +65,7 @@ const Home = () => {
             <h2 className="section-title">{settings?.featured_title || 'Featured Properties'}</h2>
             <p className="section-subtitle">{settings?.featured_subtitle || 'Handpicked selection of our finest properties for you'}</p>
           </div>
-          {loading ? <div className="text-center py-12 text-xl text-gray-600">Loading properties...</div> : <PropertyGrid properties={properties} onPropertyClick={handlePropertyClick} />}
+          {loading ? <div className="text-center py-12 text-xl text-gray-600">{contentText(settings, 'properties-loading', 'Loading properties...')}</div> : <PropertyGrid properties={properties} onPropertyClick={handlePropertyClick} settings={settings} />}
         </div>
       </section>
       <NeighborhoodHighlights settings={settings} />
@@ -74,7 +75,7 @@ const Home = () => {
       <Footer settings={settings} />
       <PropertyAssistant settings={settings} />
       <FloatingContactActions settings={settings} />
-      {showModal && selectedProperty && <PropertyModal property={selectedProperty} onClose={() => setShowModal(false)} onScheduleTour={handleScheduleTour} />}
+      {showModal && selectedProperty && <PropertyModal property={selectedProperty} onClose={() => setShowModal(false)} onScheduleTour={handleScheduleTour} settings={settings} />}
     </div>
   );
 };

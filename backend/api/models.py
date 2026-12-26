@@ -85,12 +85,29 @@ class Inquiry(models.Model):
         ('BOOK_PROPERTY', 'Book Property'),
     ]
 
+    STAGE_CHOICES = [
+        ('NEW', 'New inquiry'),
+        ('BUYING', 'Buying a property'),
+        ('SELLING', 'Selling a property'),
+        ('RENTING', 'Renting a property'),
+        ('TOUR_SCHEDULED', 'Tour scheduled'),
+        ('BOOKED', 'Property booked'),
+        ('COMPLETED', 'Completed'),
+        ('CANCELLED', 'Cancelled'),
+    ]
+
     full_name = models.CharField(max_length=100)
     email = models.EmailField()
     phone = models.CharField(max_length=20)
     inquiry_type = models.CharField(max_length=20, choices=INQUIRY_TYPE_CHOICES)
     property = models.ForeignKey(Property, on_delete=models.SET_NULL, null=True, blank=True)
     message = models.TextField()
+    stage = models.CharField(max_length=20, choices=STAGE_CHOICES, default='NEW')
+    stage_note = models.TextField(
+        blank=True,
+        help_text='Optional message included in the customer\'s stage-update email.',
+    )
+    last_stage_email_sent_at = models.DateTimeField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -99,6 +116,44 @@ class Inquiry(models.Model):
 
     def __str__(self):
         return f"{self.full_name} - {self.inquiry_type}"
+
+
+class InquiryTypeOption(models.Model):
+    """Admin-editable labels and visibility for the inquiry choices shown on the website."""
+
+    code = models.CharField(max_length=20, choices=Inquiry.INQUIRY_TYPE_CHOICES, unique=True)
+    label = models.CharField(max_length=80)
+    sort_order = models.PositiveSmallIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['sort_order', 'id']
+        verbose_name = 'inquiry type option'
+        verbose_name_plural = 'inquiry type options'
+
+    def __str__(self):
+        return self.label
+
+
+class InquiryEmailTemplate(models.Model):
+    """The outgoing customer email for each inquiry workflow stage."""
+
+    stage = models.CharField(max_length=20, choices=Inquiry.STAGE_CHOICES, unique=True)
+    subject = models.CharField(max_length=200)
+    body = models.TextField(
+        help_text=(
+            'Available placeholders: {customer_name}, {company_name}, {property_title}, '
+            '{inquiry_type_label}, {stage_label}, {note}.'
+        )
+    )
+
+    class Meta:
+        ordering = ['stage']
+        verbose_name = 'inquiry email template'
+        verbose_name_plural = 'inquiry email templates'
+
+    def __str__(self):
+        return self.get_stage_display()
 
 
 class SiteSettings(models.Model):
@@ -198,6 +253,29 @@ class SiteSettings(models.Model):
     def get_solo(cls):
         settings, _ = cls.objects.get_or_create(pk=1)
         return settings
+
+
+class WebsiteContent(models.Model):
+    """Small, editable pieces of website copy and optional images used by the React UI."""
+
+    key = models.SlugField(
+        max_length=80,
+        unique=True,
+        help_text='Stable internal key used by the frontend. Do not change it after creation.',
+    )
+    label = models.CharField(max_length=120, help_text='Friendly name shown in the admin.')
+    text = models.TextField(blank=True)
+    image = models.ImageField(upload_to='site/content/', blank=True, null=True)
+    image_fallback_url = models.URLField(blank=True)
+    sort_order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ['sort_order', 'key']
+        verbose_name = 'website content item'
+        verbose_name_plural = 'website content'
+
+    def __str__(self):
+        return self.label
 
 
 class SiteStat(models.Model):

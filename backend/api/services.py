@@ -2,8 +2,9 @@ import logging
 
 from django.conf import settings
 from django.core.mail import send_mail
+from django.utils import timezone
 
-from .models import Neighborhood, SiteSettings, SiteStat
+from .models import InquiryEmailTemplate, InquiryTypeOption, Neighborhood, SiteSettings, SiteStat
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +74,66 @@ def get_site_settings():
         Neighborhood.objects.bulk_create(Neighborhood(**neighborhood) for neighborhood in DEFAULT_NEIGHBORHOODS)
 
     return site_settings
+
+
+class _TemplateContext(dict):
+    """Leave unknown placeholders intact so a typo never stops an inquiry update."""
+
+    def __missing__(self, key):
+        return '{' + key + '}'
+
+
+def _inquiry_type_label(inquiry):
+    option = InquiryTypeOption.objects.filter(code=inquiry.inquiry_type).only('label').first()
+    return option.label if option else inquiry.get_inquiry_type_display()
+
+
+def _render_inquiry_template(template, context):
+    try:
+        return template.subject.format_map(context), template.body.format_map(context)
+    except (IndexError, KeyError, ValueError):
+        logger.exception('Invalid placeholders in inquiry email template for stage %s.', template.stage)
+        return None
+
+
+def send_inquiry_stage_email(inquiry):
+    """Send the editable customer email for the inquiry's current workflow stage."""
+    property_title = inquiry.property.title if inquiry.property_id else 'your request'
+    note = (
+        f'\n\nAdditional note from our team:\n{inquiry.stage_note.strip()}'
+        if inquiry.stage_note.strip()
+        else ''
+    )
+    context = _TemplateContext(
+        customer_name=inquiry.full_name,
+        company_name=SiteSettings.get_solo().company_name,
+        property_title=property_title,
+        inquiry_type_label=_inquiry_type_label(inquiry),
+        stage_label=inquiry.get_stage_display(),
+        note=note,
+    )
+    template = InquiryEmailTemplate.objects.filter(stage=inquiry.stage).only('subject', 'body').first()
+    rendered_template = _render_inquiry_template(template, context) if template else None
+    if rendered_template:
+        subject, message = rendered_template
+    else:
+        subject = f'Update from {context["company_name"]}: {context["stage_label"]}'
+        message = (
+            f'Hi {context["customer_name"]},\n\n'
+            f'Your {context["inquiry_type_label"].lower()} inquiry for {context["property_title"]} '
+            f'is now: {context["stage_label"]}.{context["note"]}\n\n'
+            f'{context["company_name"]}'
+        )
+
+    try:
+        sent = bool(send_mail(subject, message, settings.DEFAULT_FROM_EMAIL, [inquiry.email], fail_silently=False))
+        if sent:
+            inquiry.last_stage_email_sent_at = timezone.now()
+            inquiry.save(update_fields=['last_stage_email_sent_at'])
+        return sent
+    except Exception:
+        logger.exception('Could not send stage update for inquiry %s.', inquiry.pk)
+        return False
 
 
 def send_booking_confirmation(inquiry):

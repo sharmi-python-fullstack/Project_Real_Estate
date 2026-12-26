@@ -1,6 +1,6 @@
 # Email delivery setup
 
-Booking acknowledgements and sold-property notifications are wired into the application.
+Every new inquiry receives an acknowledgement. Every time an administrator changes an inquiry stage, the customer receives the matching stage-update email.
 For local development, messages are printed in the Django server terminal so no email is accidentally sent.
 
 To send real email, set these environment variables in the same PowerShell session before starting Django:
@@ -15,4 +15,38 @@ $env:EMAIL_USE_TLS = 'true'
 $env:DEFAULT_FROM_EMAIL = 'Nelo Real Estates <noreply@yourdomain.com>'
 ```
 
-When a customer books a property, they receive an acknowledgement. When an administrator changes that property's status to **Sold**, everyone who has enquired about that property receives a sold notice.
+Set these variables in **Render > your API service > Environment**, then save them and redeploy:
+
+- `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend`
+- `EMAIL_HOST` and `EMAIL_PORT`
+- `EMAIL_HOST_USER` and `EMAIL_HOST_PASSWORD` (normally an app password)
+- `EMAIL_USE_TLS=true`
+- `DEFAULT_FROM_EMAIL=Nelo Real Estates <noreply@yourdomain.com>`
+
+## Brevo SMTP on Render
+
+In Brevo, first authenticate your sending domain and add a transactional sender. Then open **SMTP & API > SMTP**, copy the SMTP login, and create an **SMTP key**. Do not use a Brevo API key for this SMTP configuration.
+
+Add the following values to **Render > nelo-real-estates-api > Environment**:
+
+```text
+EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+EMAIL_HOST=smtp-relay.brevo.com
+EMAIL_PORT=587
+EMAIL_HOST_USER=<the SMTP login shown in Brevo>
+EMAIL_HOST_PASSWORD=<your Brevo SMTP key>
+EMAIL_USE_TLS=false
+DEFAULT_FROM_EMAIL=Nelo Real Estates <a verified sender address>
+```
+
+Brevo documents ports 587 and 2525 as non-encrypted SMTP relay ports; its encrypted option is port 465. This project is ready for the simple port-587 configuration above. Keep `EMAIL_HOST_PASSWORD` private and enter it only in Render's encrypted environment-variable form.
+
+## Managing the customer workflow
+
+In Django Admin:
+
+1. Open **Inquiry type options** to edit the five dropdown labels shown on the website: buying, selling, renting, scheduling a tour, and booking a property.
+2. Open **Inquiries**, select a customer request, choose its stage, optionally add a stage note, and save. Available stages are New inquiry, Buying, Selling, Renting, Tour scheduled, Property booked, Completed, and Cancelled.
+3. Open **Inquiry email templates** to edit the subject and body sent for each stage. The templates support `{customer_name}`, `{company_name}`, `{property_title}`, `{inquiry_type_label}`, `{stage_label}`, and `{note}`.
+
+Changing a stage sends one email to that inquiry's customer. Existing sold-property notices remain enabled when a property itself is marked Sold.

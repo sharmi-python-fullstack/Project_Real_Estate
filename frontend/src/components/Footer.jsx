@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Camera, Globe2, Home, Link2, Play, X } from 'lucide-react';
 import { getMediaUrl } from '../services/api';
+import { contentText } from '../services/content';
 
 const scrollToSection = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
 
@@ -35,13 +36,18 @@ const Footer = ({ settings }) => {
             </div>
           </div>
 
-          <div><h3 className="text-lg font-semibold mb-4">Quick Links</h3><ul className="space-y-2">
-            {[['properties', 'Browse Properties'], ['agents', 'Our Agents'], ['testimonials', 'Testimonials'], ['contact', 'Contact Us']].map(([id, label]) => <li key={id}><button type="button" onClick={() => scrollToSection(id)} className="text-gray-400 hover:text-accent-400 transition-colors">{label}</button></li>)}
+          <div><h3 className="text-lg font-semibold mb-4">{contentText(settings, 'footer-quick-links-title', 'Quick Links')}</h3><ul className="space-y-2">
+            {[
+              ['properties', contentText(settings, 'footer-properties-link', 'Browse Properties')],
+              ['agents', contentText(settings, 'footer-agents-link', 'Our Agents')],
+              ['testimonials', contentText(settings, 'footer-testimonials-link', 'Testimonials')],
+              ['contact', contentText(settings, 'footer-contact-link', 'Contact Us')],
+            ].map(([id, label]) => <li key={id}><button type="button" onClick={() => scrollToSection(id)} className="text-gray-400 hover:text-accent-400 transition-colors">{label}</button></li>)}
           </ul></div>
 
-          <div><h3 className="text-lg font-semibold mb-4">Our Services</h3><ul className="space-y-2 text-gray-400">{services.map((service) => <li key={service}>{service}</li>)}</ul></div>
+          <div><h3 className="text-lg font-semibold mb-4">{contentText(settings, 'footer-services-title', 'Our Services')}</h3><ul className="space-y-2 text-gray-400">{services.map((service) => <li key={service}>{service}</li>)}</ul></div>
 
-          <div><h3 className="text-lg font-semibold mb-4">Contact Info</h3><ul className="space-y-2 text-gray-400"><li>{settings?.office_address_line_1 || '123 Real Estate Avenue, Suite 100'}</li><li>{settings?.office_address_line_2 || 'New York, NY 10001'}</li><li className="pt-2"><a className="hover:text-accent-400" href={`tel:${settings?.contact_phone || '+1 (555) 123-4567'}`}>Phone: {settings?.contact_phone || '+1 (555) 123-4567'}</a></li><li><a className="hover:text-accent-400" href={`mailto:${settings?.contact_email || 'info@nelorealestates.com'}`}>Email: {settings?.contact_email || 'info@nelorealestates.com'}</a></li></ul></div>
+          <div><h3 className="text-lg font-semibold mb-4">{contentText(settings, 'footer-contact-title', 'Contact Info')}</h3><ul className="space-y-2 text-gray-400"><li>{settings?.office_address_line_1 || '123 Real Estate Avenue, Suite 100'}</li><li>{settings?.office_address_line_2 || 'New York, NY 10001'}</li><li className="pt-2"><a className="hover:text-accent-400" href={`tel:${settings?.contact_phone || '+1 (555) 123-4567'}`}>Phone: {settings?.contact_phone || '+1 (555) 123-4567'}</a></li><li><a className="hover:text-accent-400" href={`mailto:${settings?.contact_email || 'info@nelorealestates.com'}`}>Email: {settings?.contact_email || 'info@nelorealestates.com'}</a></li></ul></div>
         </div>
 
         <div className="border-t border-gray-800 pt-8"><div className="flex flex-col md:flex-row justify-between items-center"><p className="text-gray-400 text-sm mb-4 md:mb-0">&copy; {new Date().getFullYear()} {companyName}. All rights reserved.</p><div className="flex space-x-6 text-sm">{Object.keys(legalContent).map((title) => <button key={title} type="button" onClick={() => setLegalDocument(title)} className="text-gray-400 hover:text-accent-400 transition-colors">{title}</button>)}</div></div></div>

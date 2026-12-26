@@ -1,6 +1,17 @@
 from rest_framework import serializers
 
-from .models import Agent, Inquiry, Neighborhood, Property, PropertyImage, SiteSettings, SiteStat, Testimonial
+from .models import (
+    Agent,
+    Inquiry,
+    InquiryTypeOption,
+    Neighborhood,
+    Property,
+    PropertyImage,
+    SiteSettings,
+    SiteStat,
+    Testimonial,
+    WebsiteContent,
+)
 
 
 class PropertyImageSerializer(serializers.ModelSerializer):
@@ -44,13 +55,15 @@ class TestimonialSerializer(serializers.ModelSerializer):
 
 
 class InquirySerializer(serializers.ModelSerializer):
+    stage_label = serializers.CharField(source='get_stage_display', read_only=True)
+
     class Meta:
         model = Inquiry
         fields = [
             'id', 'full_name', 'email', 'phone', 'inquiry_type',
-            'property', 'message', 'created_at',
+            'property', 'message', 'stage', 'stage_label', 'created_at',
         ]
-        read_only_fields = ['created_at']
+        read_only_fields = ['stage', 'stage_label', 'created_at']
 
     def validate(self, attrs):
         if attrs.get('inquiry_type') == 'BOOK_PROPERTY' and not attrs.get('property'):
@@ -62,6 +75,23 @@ class SiteStatSerializer(serializers.ModelSerializer):
     class Meta:
         model = SiteStat
         fields = ['id', 'value', 'label', 'icon', 'sort_order']
+
+
+class InquiryTypeOptionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = InquiryTypeOption
+        fields = ['code', 'label', 'sort_order']
+
+
+class WebsiteContentSerializer(serializers.ModelSerializer):
+    image_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = WebsiteContent
+        fields = ['key', 'label', 'text', 'image', 'image_fallback_url', 'image_url', 'sort_order']
+
+    def get_image_url(self, obj):
+        return obj.image.url if obj.image else obj.image_fallback_url
 
 
 class NeighborhoodSerializer(serializers.ModelSerializer):
@@ -79,6 +109,8 @@ class SiteSettingsSerializer(serializers.ModelSerializer):
     hero_image_url = serializers.SerializerMethodField()
     stats = serializers.SerializerMethodField()
     neighborhoods = serializers.SerializerMethodField()
+    inquiry_types = serializers.SerializerMethodField()
+    content = serializers.SerializerMethodField()
 
     class Meta:
         model = SiteSettings
@@ -99,7 +131,7 @@ class SiteSettingsSerializer(serializers.ModelSerializer):
             'facebook_url', 'instagram_url', 'linkedin_url', 'youtube_url', 'whatsapp_number',
             'assistant_title', 'assistant_welcome_text',
             'privacy_policy', 'terms_of_service', 'cookie_policy',
-            'stats', 'neighborhoods',
+            'stats', 'neighborhoods', 'inquiry_types', 'content',
         ]
 
     def get_hero_image_url(self, obj):
@@ -110,3 +142,12 @@ class SiteSettingsSerializer(serializers.ModelSerializer):
 
     def get_neighborhoods(self, obj):
         return NeighborhoodSerializer(Neighborhood.objects.all(), many=True).data
+
+    def get_inquiry_types(self, obj):
+        return InquiryTypeOptionSerializer(
+            InquiryTypeOption.objects.filter(is_active=True), many=True
+        ).data
+
+    def get_content(self, obj):
+        items = WebsiteContentSerializer(WebsiteContent.objects.all(), many=True).data
+        return {item['key']: item for item in items}

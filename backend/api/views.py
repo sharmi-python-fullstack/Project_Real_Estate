@@ -13,7 +13,7 @@ from .serializers import (
     SiteSettingsSerializer,
     TestimonialSerializer,
 )
-from .services import get_site_settings, send_booking_confirmation
+from .services import get_site_settings, send_inquiry_stage_email
 
 
 class PropertyListView(generics.ListAPIView):
@@ -74,7 +74,7 @@ class InquiryCreateView(generics.CreateAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         inquiry = serializer.save()
-        booking_confirmation_sent = send_booking_confirmation(inquiry)
+        stage_email_sent = send_inquiry_stage_email(inquiry)
         headers = self.get_success_headers(serializer.data)
 
         message = 'Thank you for your inquiry! We will get back to you soon.'
@@ -84,7 +84,7 @@ class InquiryCreateView(generics.CreateAPIView):
         return Response(
             {
                 'message': message,
-                'booking_confirmation_sent': booking_confirmation_sent,
+                'stage_email_sent': stage_email_sent,
                 'data': InquirySerializer(inquiry).data,
             },
             status=status.HTTP_201_CREATED,

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Star, Quote } from 'lucide-react';
 import { getTestimonials, getMediaUrl } from '../services/api';
+import { contentText } from '../services/content';
 
 const TestimonialSection = ({ settings }) => {
   const [testimonials, setTestimonials] = useState([]);
@@ -26,7 +27,7 @@ const TestimonialSection = ({ settings }) => {
       <div id="testimonials" className="py-20 bg-white">
         <div className="container mx-auto px-4">
           <div className="text-center">
-            <div className="text-xl text-gray-600">Loading testimonials...</div>
+            <div className="text-xl text-gray-600">{contentText(settings, 'testimonials-loading', 'Loading testimonials...')}</div>
           </div>
         </div>
       </div>

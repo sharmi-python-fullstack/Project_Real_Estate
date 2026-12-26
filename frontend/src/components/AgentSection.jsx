@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Phone, Mail } from 'lucide-react';
 import { getAgents, getMediaUrl } from '../services/api';
+import { contentText } from '../services/content';
 
 const AgentSection = ({ settings }) => {
   const [agents, setAgents] = useState([]);
@@ -26,7 +27,7 @@ const AgentSection = ({ settings }) => {
       <div id="agents" className="py-20 bg-gray-50">
         <div className="container mx-auto px-4">
           <div className="text-center">
-            <div className="text-xl text-gray-600">Loading agents...</div>
+            <div className="text-xl text-gray-600">{contentText(settings, 'agents-loading', 'Loading agents...')}</div>
           </div>
         </div>
       </div>

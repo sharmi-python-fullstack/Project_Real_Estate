@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Search } from 'lucide-react';
 import { getMediaUrl } from '../services/api';
+import { contentText } from '../services/content';
 
 const Hero = ({ onSearch, settings }) => {
   const [filters, setFilters] = useState({ status: '', city: '', property_type: '', max_price: '' });
@@ -30,19 +31,19 @@ const Hero = ({ onSearch, settings }) => {
         <div className="max-w-5xl mx-auto bg-white rounded-2xl shadow-2xl p-6">
           <form onSubmit={handleSearch} className="grid grid-cols-1 md:grid-cols-5 gap-4">
             <select value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })} className="px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent">
-              <option value="">Status</option>
+              <option value="">{contentText(settings, 'hero-status-placeholder', 'Status')}</option>
               <option value="FOR_SALE">For Sale</option>
               <option value="FOR_RENT">For Rent</option>
             </select>
-            <input type="text" placeholder="City" value={filters.city} onChange={(event) => setFilters({ ...filters, city: event.target.value })} className="px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent" />
+            <input type="text" placeholder={contentText(settings, 'hero-city-placeholder', 'City')} value={filters.city} onChange={(event) => setFilters({ ...filters, city: event.target.value })} className="px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent" />
             <select value={filters.property_type} onChange={(event) => setFilters({ ...filters, property_type: event.target.value })} className="px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent">
-              <option value="">Property Type</option>
+              <option value="">{contentText(settings, 'hero-property-type-placeholder', 'Property Type')}</option>
               <option value="APARTMENT">Apartment</option>
               <option value="VILLA">Villa</option>
               <option value="HOUSE">House</option>
               <option value="COMMERCIAL">Commercial</option>
             </select>
-            <input type="number" min="0" placeholder="Max Price" value={filters.max_price} onChange={(event) => setFilters({ ...filters, max_price: event.target.value })} className="px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent" />
+            <input type="number" min="0" placeholder={contentText(settings, 'hero-max-price-placeholder', 'Max Price')} value={filters.max_price} onChange={(event) => setFilters({ ...filters, max_price: event.target.value })} className="px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent" />
             <button type="submit" className="btn-primary flex items-center justify-center space-x-2">
               <Search className="w-5 h-5" />
               <span>{settings?.hero_search_button_label || 'Search'}</span>

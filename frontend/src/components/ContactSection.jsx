@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Mail, MapPin, Phone, Send } from 'lucide-react';
 import { createInquiry } from '../services/api';
+import { contentText } from '../services/content';
 
 const defaultPoints = ['Expert Market Knowledge', 'Personalized Service', 'Fast Response Times', 'Proven Track Record'];
 
@@ -16,6 +17,14 @@ const getErrorMessage = (error) => {
 const emptyForm = {
   full_name: '', email: '', phone: '', inquiry_type: 'BUY', property: '', message: '',
 };
+
+const fallbackInquiryTypes = [
+  { code: 'BUY', label: 'Buying a Property' },
+  { code: 'SELL', label: 'Selling a Property' },
+  { code: 'RENT', label: 'Renting a Property' },
+  { code: 'SCHEDULE_TOUR', label: 'Scheduling a Tour' },
+  { code: 'BOOK_PROPERTY', label: 'Booking a Property' },
+];
 
 const ContactSection = ({ prefilledProperty = null, settings }) => {
   const [formData, setFormData] = useState(emptyForm);
@@ -54,6 +63,7 @@ const ContactSection = ({ prefilledProperty = null, settings }) => {
   const whyChooseUsPoints = settings?.why_choose_us_points?.length ? settings.why_choose_us_points : defaultPoints;
   const phone = settings?.contact_phone || '+1 (555) 123-4567';
   const email = settings?.contact_email || 'info@nelorealestates.com';
+  const inquiryTypes = settings?.inquiry_types?.length ? settings.inquiry_types : fallbackInquiryTypes;
 
   return (
     <section id="contact" className="py-20 bg-gray-50">
@@ -94,16 +104,16 @@ const ContactSection = ({ prefilledProperty = null, settings }) => {
             {error && <div role="alert" className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg mb-6">{error}</div>}
 
             <form onSubmit={handleSubmit} className="space-y-4">
-              <label className="block text-sm font-medium text-gray-700">Full Name *<input type="text" name="full_name" value={formData.full_name} onChange={handleChange} required className="mt-2 w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent" /></label>
-              <label className="block text-sm font-medium text-gray-700">Email *<input type="email" name="email" value={formData.email} onChange={handleChange} required className="mt-2 w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent" /></label>
-              <label className="block text-sm font-medium text-gray-700">Phone *<input type="tel" name="phone" value={formData.phone} onChange={handleChange} required className="mt-2 w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent" /></label>
-              <label className="block text-sm font-medium text-gray-700">I'm interested in *
+              <label className="block text-sm font-medium text-gray-700">{contentText(settings, 'contact-name-label', 'Full Name *')}<input type="text" name="full_name" value={formData.full_name} onChange={handleChange} required className="mt-2 w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent" /></label>
+              <label className="block text-sm font-medium text-gray-700">{contentText(settings, 'contact-email-label', 'Email *')}<input type="email" name="email" value={formData.email} onChange={handleChange} required className="mt-2 w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent" /></label>
+              <label className="block text-sm font-medium text-gray-700">{contentText(settings, 'contact-phone-label', 'Phone *')}<input type="tel" name="phone" value={formData.phone} onChange={handleChange} required className="mt-2 w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent" /></label>
+              <label className="block text-sm font-medium text-gray-700">{contentText(settings, 'contact-interest-label', "I'm interested in *")}
                 <select name="inquiry_type" value={formData.inquiry_type} onChange={handleChange} required disabled={Boolean(prefilledProperty)} className="mt-2 w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent disabled:bg-gray-100">
-                  <option value="BUY">Buying a Property</option><option value="SELL">Selling a Property</option><option value="RENT">Renting a Property</option><option value="SCHEDULE_TOUR">Scheduling a Tour</option><option value="BOOK_PROPERTY">Booking a Property</option>
+                  {inquiryTypes.map((inquiryType) => <option key={inquiryType.code} value={inquiryType.code}>{inquiryType.label}</option>)}
                 </select>
               </label>
-              <label className="block text-sm font-medium text-gray-700">Message *<textarea name="message" value={formData.message} onChange={handleChange} required rows={5} className="mt-2 w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent" /></label>
-              <button type="submit" disabled={loading} className="w-full btn-primary flex items-center justify-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed">{loading ? <span>Sending...</span> : <><Send className="w-5 h-5" /><span>Send Message</span></>}</button>
+              <label className="block text-sm font-medium text-gray-700">{contentText(settings, 'contact-message-label', 'Message *')}<textarea name="message" value={formData.message} onChange={handleChange} required rows={5} className="mt-2 w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent" /></label>
+              <button type="submit" disabled={loading} className="w-full btn-primary flex items-center justify-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed">{loading ? <span>Sending...</span> : <><Send className="w-5 h-5" /><span>{contentText(settings, 'contact-submit-label', 'Send Message')}</span></>}</button>
             </form>
           </div>
         </div>
