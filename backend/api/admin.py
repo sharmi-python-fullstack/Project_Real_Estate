@@ -35,6 +35,18 @@ class PropertyImageInline(admin.TabularInline):
     fields = ['image', 'image_fallback_url', 'caption']
 
 
+class NotificationLogInline(admin.TabularInline):
+    model = NotificationLog
+    extra = 0
+    max_num = 0
+    can_delete = False
+    fields = ['channel', 'recipient', 'status', 'provider', 'subject', 'error_message', 'created_at']
+    readonly_fields = ['channel', 'recipient', 'status', 'provider', 'subject', 'error_message', 'created_at']
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
 @admin.action(description='Send Email & Mobile SMS property update to all registered users')
 def notify_registered_users_about_property(modeladmin, request, queryset):
     total_email = 0
@@ -48,6 +60,61 @@ def notify_registered_users_about_property(modeladmin, request, queryset):
         f'Dispatched {total_email} email(s) and {total_sms} mobile SMS update(s) to registered users.',
         level=messages.SUCCESS,
     )
+
+
+def _make_stage_action(stage_code, stage_label):
+    def stage_action(modeladmin, request, queryset):
+        updated = 0
+        email_statuses = {'SENT': 0, 'SIMULATED': 0, 'FAILED': 0}
+        sms_statuses = {'SENT': 0, 'SIMULATED': 0, 'FAILED': 0}
+
+        for inquiry in queryset.select_related('property', 'customer'):
+            inquiry.stage = stage_code
+            inquiry.save(update_fields=['stage'])
+            res = send_inquiry_notifications(inquiry, is_new=False)
+            email_statuses[res['email_status']] = email_statuses.get(res['email_status'], 0) + 1
+            sms_statuses[res['sms_status']] = sms_statuses.get(res['sms_status'], 0) + 1
+            updated += 1
+
+        summary = (
+            f'Updated {updated} inquiry(s) to "{stage_label}". '
+            f'Email -> SENT: {email_statuses["SENT"]}, SIMULATED: {email_statuses["SIMULATED"]}, FAILED: {email_statuses["FAILED"]}. '
+            f'SMS -> SENT: {sms_statuses["SENT"]}, SIMULATED: {sms_statuses["SIMULATED"]}, FAILED: {sms_statuses["FAILED"]}.'
+        )
+        level = (
+            messages.WARNING
+            if email_statuses['FAILED'] or sms_statuses['FAILED'] or email_statuses['SIMULATED'] or sms_statuses['SIMULATED']
+            else messages.SUCCESS
+        )
+        modeladmin.message_user(request, summary, level=level)
+
+    stage_action.__name__ = f'set_stage_{stage_code.lower()}'
+    stage_action.short_description = f'Update stage to: {stage_label} (send Email & Mobile SMS)'
+    return stage_action
+
+
+@admin.action(description='Resend Email & Mobile SMS for current stage')
+def resend_current_stage_notifications(modeladmin, request, queryset):
+    count = 0
+    email_statuses = {'SENT': 0, 'SIMULATED': 0, 'FAILED': 0}
+    sms_statuses = {'SENT': 0, 'SIMULATED': 0, 'FAILED': 0}
+    for inquiry in queryset.select_related('property', 'customer'):
+        res = send_inquiry_notifications(inquiry, is_new=False)
+        email_statuses[res['email_status']] = email_statuses.get(res['email_status'], 0) + 1
+        sms_statuses[res['sms_status']] = sms_statuses.get(res['sms_status'], 0) + 1
+        count += 1
+    modeladmin.message_user(
+        request,
+        f'Processed {count} inquiry(s). '
+        f'Email -> SENT: {email_statuses["SENT"]}, SIMULATED: {email_statuses["SIMULATED"]}, FAILED: {email_statuses["FAILED"]}. '
+        f'SMS -> SENT: {sms_statuses["SENT"]}, SIMULATED: {sms_statuses["SIMULATED"]}, FAILED: {sms_statuses["FAILED"]}.',
+        level=messages.INFO,
+    )
+
+
+INQUIRY_STAGE_ACTIONS = [
+    _make_stage_action(code, label) for code, label in Inquiry.STAGE_CHOICES
+] + [resend_current_stage_notifications]
 
 
 @admin.register(Property)
@@ -120,12 +187,14 @@ class CustomerProfileAdmin(admin.ModelAdmin):
 
 @admin.register(Inquiry)
 class InquiryAdmin(admin.ModelAdmin):
-    list_display = ['full_name', 'email', 'phone', 'inquiry_type', 'source', 'stage', 'property', 'created_at']
+    list_display = ['full_name', 'email', 'phone', 'inquiry_type', 'source', 'stage', 'property', 'last_delivery_status', 'created_at']
     list_filter = ['inquiry_type', 'stage', 'source', 'created_at']
     search_fields = ['full_name', 'email', 'phone', 'message']
     readonly_fields = ['created_at', 'last_stage_email_sent_at', 'last_sms_sent_at']
     date_hierarchy = 'created_at'
     list_editable = ['stage']
+    actions = INQUIRY_STAGE_ACTIONS
+    inlines = [NotificationLogInline]
     fieldsets = (
         ('Customer', {
             'fields': ('customer', 'full_name', 'email', 'phone')
@@ -142,6 +211,14 @@ class InquiryAdmin(admin.ModelAdmin):
         }),
     )
 
+    @admin.display(description='Last Email / SMS')
+    def last_delivery_status(self, obj):
+        latest_email = obj.notifications.filter(channel='EMAIL').first()
+        latest_sms = obj.notifications.filter(channel='SMS').first()
+        e_txt = latest_email.status if latest_email else 'NONE'
+        s_txt = latest_sms.status if latest_sms else 'NONE'
+        return f'Email: {e_txt} | SMS: {s_txt}'
+
     def save_model(self, request, obj, form, change):
         previous_stage = None
         if change and obj.pk:
@@ -151,14 +228,24 @@ class InquiryAdmin(admin.ModelAdmin):
 
         if not change or previous_stage != obj.stage:
             inquiry_id = obj.pk
-            transaction.on_commit(
-                lambda: send_inquiry_notifications(Inquiry.objects.get(pk=inquiry_id), is_new=not change)
-            )
-            self.message_user(
-                request,
-                f'A {obj.get_stage_display().lower()} update will be sent via Email ({obj.email}) and Mobile SMS ({obj.phone}).',
-                level=messages.INFO,
-            )
+
+            def _notify_and_report():
+                result = send_inquiry_notifications(Inquiry.objects.get(pk=inquiry_id), is_new=not change)
+                self.message_user(
+                    request,
+                    f'Stage "{obj.get_stage_display()}" processed — '
+                    f'Email ({obj.email}): {result["email_status"]}'
+                    f'{(" (" + result["email_error"] + ")") if result["email_error"] else ""}, '
+                    f'Mobile SMS ({obj.phone}): {result["sms_status"]}'
+                    f'{(" (" + result["sms_error"] + ")") if result["sms_error"] else ""}.',
+                    level=(
+                        messages.WARNING
+                        if result['email_status'] in {'SIMULATED', 'FAILED'} or result['sms_status'] in {'SIMULATED', 'FAILED'}
+                        else messages.SUCCESS
+                    ),
+                )
+
+            transaction.on_commit(_notify_and_report)
 
 
 @admin.register(InquiryTypeOption)
@@ -192,7 +279,7 @@ class InquiryEmailTemplateAdmin(admin.ModelAdmin):
 class NotificationLogAdmin(admin.ModelAdmin):
     list_display = ['channel', 'recipient', 'status', 'provider', 'subject', 'created_at']
     list_filter = ['channel', 'status', 'provider', 'created_at']
-    search_fields = ['recipient', 'subject', 'message']
+    search_fields = ['recipient', 'subject', 'message', 'error_message']
     readonly_fields = ['customer', 'inquiry', 'channel', 'recipient', 'subject', 'message', 'status', 'provider', 'error_message', 'created_at']
 
 

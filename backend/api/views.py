@@ -7,11 +7,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .assistant import handle_assistant_message
-from .models import Agent, CustomerProfile, Inquiry, Property, Testimonial
+from .models import Agent, CustomerProfile, Inquiry, NotificationLog, Property, Testimonial
 from .serializers import (
     AgentSerializer,
     CustomerProfileSerializer,
     InquirySerializer,
+    InquiryStageUpdateSerializer,
     LoginSerializer,
     NotificationLogSerializer,
     PropertyDetailSerializer,
@@ -32,6 +33,8 @@ from .services import (
 
 User = get_user_model()
 
+STAGE_CHOICES_LIST = [{'code': code, 'label': label} for code, label in Inquiry.STAGE_CHOICES]
+
 
 def _get_customer_from_request(request):
     auth_header = request.headers.get('Authorization', '')
@@ -43,6 +46,22 @@ def _get_customer_from_request(request):
     if not token:
         return None
     return CustomerProfile.objects.filter(auth_token=token).select_related('user').first()
+
+
+def _is_staff_profile(profile):
+    return bool(profile and profile.user_id and (profile.user.is_staff or profile.user.is_superuser))
+
+
+def _customer_inquiries_qs(profile):
+    return Inquiry.objects.filter(
+        Q(customer=profile) | Q(email__iexact=profile.email)
+    ).select_related('property').order_by('-created_at')
+
+
+def _customer_notifications_qs(profile):
+    return NotificationLog.objects.filter(
+        Q(customer=profile) | Q(recipient__iexact=profile.email) | Q(recipient=profile.mobile_number)
+    ).order_by('-created_at')
 
 
 class PropertyListView(generics.ListAPIView):
@@ -108,6 +127,7 @@ class TestimonialListView(generics.ListAPIView):
 class SiteSettingsView(APIView):
     def get(self, request):
         data = SiteSettingsSerializer(get_site_settings(), context={'request': request}).data
+        data['stage_choices'] = STAGE_CHOICES_LIST
         data['notification_capabilities'] = {
             'email_configured': is_live_email_configured(),
             'sms_configured': is_live_sms_configured(),
@@ -135,6 +155,7 @@ class RegisterView(APIView):
                 user=user,
                 is_registered_account=True,
             )
+            Inquiry.objects.filter(email__iexact=profile.email, customer__isnull=True).update(customer=profile)
             token = generate_auth_token(profile)
 
         notifications = send_registration_notifications(profile)
@@ -143,6 +164,7 @@ class RegisterView(APIView):
                 'message': 'Registration successful! Compulsory updates are enabled for your email and mobile number.',
                 'token': token,
                 'user': CustomerProfileSerializer(profile).data,
+                'stage_choices': STAGE_CHOICES_LIST,
                 'notifications': notifications,
             },
             status=status.HTTP_201_CREATED,
@@ -156,21 +178,24 @@ class LoginView(APIView):
         user = serializer.validated_data['user']
         profile = getattr(user, 'customer_profile', None)
         if profile is None:
+            lookup_email = (user.email or f'{user.username}@nelorealestates.com').strip().lower()
             profile = upsert_customer_profile(
-                full_name=user.first_name or user.username,
-                email=user.email,
+                full_name=user.get_full_name() or user.first_name or user.username,
+                email=lookup_email,
                 mobile_number='+10000000000',
                 user=user,
                 is_registered_account=True,
             )
+        Inquiry.objects.filter(email__iexact=profile.email, customer__isnull=True).update(customer=profile)
         token = profile.auth_token or generate_auth_token(profile)
-        inquiries = InquirySerializer(profile.inquiries.all()[:20], many=True).data
-        logs = NotificationLogSerializer(profile.notifications.all()[:30], many=True).data
+        inquiries = InquirySerializer(_customer_inquiries_qs(profile)[:30], many=True).data
+        logs = NotificationLogSerializer(_customer_notifications_qs(profile)[:40], many=True).data
         return Response(
             {
                 'message': f'Welcome back, {profile.full_name}!',
                 'token': token,
                 'user': CustomerProfileSerializer(profile).data,
+                'stage_choices': STAGE_CHOICES_LIST,
                 'inquiries': inquiries,
                 'notifications': logs,
             }
@@ -193,8 +218,9 @@ class AccountMeView(APIView):
             return Response({'detail': 'Authentication required.'}, status=status.HTTP_401_UNAUTHORIZED)
         return Response({
             'user': CustomerProfileSerializer(profile).data,
-            'inquiries': InquirySerializer(profile.inquiries.all()[:25], many=True).data,
-            'notifications': NotificationLogSerializer(profile.notifications.all()[:40], many=True).data,
+            'stage_choices': STAGE_CHOICES_LIST,
+            'inquiries': InquirySerializer(_customer_inquiries_qs(profile)[:30], many=True).data,
+            'notifications': NotificationLogSerializer(_customer_notifications_qs(profile)[:50], many=True).data,
         })
 
     def patch(self, request):
@@ -248,12 +274,12 @@ class InquiryCreateView(generics.CreateAPIView):
         if inquiry.inquiry_type == 'BOOK_PROPERTY':
             message = (
                 f'Your booking request for {inquiry.property.title} has been received! '
-                f'Confirmation updates have been sent to {inquiry.email} and {inquiry.phone}.'
+                f'Updates processed for {inquiry.email} and {inquiry.phone}.'
             )
         else:
             message = (
                 f'Thank you! Your {option_label.lower()} inquiry has been received, and '
-                f'updates have been sent to {inquiry.email} and {inquiry.phone}.'
+                f'updates were processed for {inquiry.email} and {inquiry.phone}.'
             )
 
         return Response(
@@ -277,6 +303,89 @@ class InquiryCreateView(generics.CreateAPIView):
             status=status.HTTP_201_CREATED,
             headers=headers,
         )
+
+
+class CustomerInquiryStageUpdateView(APIView):
+    """Allow a signed-in customer to update their own inquiry across any workflow stage."""
+
+    def patch(self, request, pk):
+        profile = _get_customer_from_request(request)
+        if not profile:
+            return Response({'detail': 'Authentication required.'}, status=status.HTTP_401_UNAUTHORIZED)
+
+        inquiry = _customer_inquiries_qs(profile).filter(pk=pk).first()
+        if not inquiry:
+            return Response({'detail': 'Inquiry not found for your account.'}, status=status.HTTP_404_NOT_FOUND)
+
+        serializer = InquiryStageUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        inquiry.stage = serializer.validated_data['stage']
+        inquiry.stage_note = serializer.validated_data.get('stage_note', '').strip()
+        inquiry.save(update_fields=['stage', 'stage_note'])
+
+        delivery = send_inquiry_notifications(inquiry, is_new=False)
+        return Response({
+            'message': f'Stage updated to "{inquiry.get_stage_display()}".',
+            'email_sent': delivery['email_sent'],
+            'email_status': delivery['email_status'],
+            'email_error': delivery['email_error'],
+            'sms_sent': delivery['sms_sent'],
+            'sms_status': delivery['sms_status'],
+            'sms_error': delivery['sms_error'],
+            'data': InquirySerializer(inquiry).data,
+        })
+
+
+class StaffInquiryListView(APIView):
+    """Allow signed-in staff/admin users to view all inquiries and stage options from the website."""
+
+    def get(self, request):
+        profile = _get_customer_from_request(request)
+        if not _is_staff_profile(profile):
+            return Response({'detail': 'Admin/staff authentication required.'}, status=status.HTTP_403_FORBIDDEN)
+
+        inquiries = Inquiry.objects.select_related('property').order_by('-created_at')[:100]
+        return Response({
+            'inquiries': InquirySerializer(inquiries, many=True).data,
+            'stage_choices': STAGE_CHOICES_LIST,
+            'notification_capabilities': {
+                'email_configured': is_live_email_configured(),
+                'sms_configured': is_live_sms_configured(),
+            },
+        })
+
+
+class StaffInquiryStageUpdateView(APIView):
+    """Allow signed-in staff/admin users to update any inquiry stage and dispatch Email + Mobile SMS."""
+
+    def patch(self, request, pk):
+        profile = _get_customer_from_request(request)
+        if not _is_staff_profile(profile):
+            return Response({'detail': 'Admin/staff authentication required.'}, status=status.HTTP_403_FORBIDDEN)
+
+        inquiry = Inquiry.objects.select_related('property', 'customer').filter(pk=pk).first()
+        if not inquiry:
+            return Response({'detail': 'Inquiry not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        serializer = InquiryStageUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        inquiry.stage = serializer.validated_data['stage']
+        inquiry.stage_note = serializer.validated_data.get('stage_note', '').strip()
+        inquiry.save(update_fields=['stage', 'stage_note'])
+
+        delivery = send_inquiry_notifications(inquiry, is_new=False)
+        return Response({
+            'message': f'Updated #{inquiry.id} ({inquiry.full_name}) to "{inquiry.get_stage_display()}".',
+            'email_sent': delivery['email_sent'],
+            'email_status': delivery['email_status'],
+            'email_error': delivery['email_error'],
+            'sms_sent': delivery['sms_sent'],
+            'sms_status': delivery['sms_status'],
+            'sms_error': delivery['sms_error'],
+            'data': InquirySerializer(inquiry).data,
+        })
 
 
 class AssistantChatView(APIView):

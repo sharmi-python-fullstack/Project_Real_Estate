@@ -254,6 +254,7 @@ const Home = () => {
         <AuthModal
           initialTab={authModalTab}
           accountData={accountData}
+          stageChoices={settings?.stage_choices}
           onClose={() => setAuthModalTab(null)}
           onAuthSuccess={handleAuthSuccess}
           onLogoutSuccess={handleLogoutSuccess}

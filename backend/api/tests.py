@@ -5,7 +5,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from .models import CustomerProfile, Inquiry, NotificationLog, Property
-from .services import send_inquiry_stage_email, send_property_sold_notifications
+from .services import normalize_e164_phone, send_inquiry_stage_email, send_property_sold_notifications
 
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
@@ -198,6 +198,10 @@ class PublicApiTests(TestCase):
                     'source': inquiry.source,
                     'stage': 'TOUR_SCHEDULED',
                     'stage_note': 'Your viewing slot will be confirmed by phone.',
+                    'notifications-TOTAL_FORMS': '0',
+                    'notifications-INITIAL_FORMS': '0',
+                    'notifications-MIN_NUM_FORMS': '0',
+                    'notifications-MAX_NUM_FORMS': '0',
                     '_save': 'Save',
                 },
             )
@@ -268,3 +272,99 @@ class PublicApiTests(TestCase):
     def test_root_endpoint_is_accessible(self):
         response = self.client.get('/')
         self.assertEqual(response.status_code, 200)
+
+    def test_phone_e164_normalization(self):
+        self.assertEqual(normalize_e164_phone('9087563190'), '+919087563190')
+        self.assertEqual(normalize_e164_phone('+1 (555) 123-4567'), '+15551234567')
+
+    def test_admin_bulk_action_updates_every_stage_and_notifies(self):
+        inquiry = Inquiry.objects.create(
+            full_name='Bulk Stage User',
+            email='bulk@example.com',
+            phone='9087563190',
+            inquiry_type='BOOK_PROPERTY',
+            property=self.property,
+            message='Booking please.',
+        )
+        self.client.force_login(self.staff_user)
+
+        for stage_code, _ in Inquiry.STAGE_CHOICES:
+            mail.outbox.clear()
+            res = self.client.post(
+                reverse('admin:api_inquiry_changelist'),
+                {
+                    'action': f'set_stage_{stage_code.lower()}',
+                    '_selected_action': [str(inquiry.pk)],
+                },
+            )
+            self.assertEqual(res.status_code, 302)
+            inquiry.refresh_from_db()
+            self.assertEqual(inquiry.stage, stage_code)
+            self.assertEqual(len(mail.outbox), 1)
+
+    def test_frontend_customer_and_staff_stage_update_apis(self):
+        reg = self.client.post(
+            '/api/auth/register/',
+            {
+                'full_name': 'Stage Customer',
+                'email': 'stagecust@example.com',
+                'mobile_number': '9087563190',
+                'password': 'Password123',
+            },
+            format='json',
+        )
+        token = reg.data['token']
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {token}')
+        inq_res = self.client.post(
+            '/api/inquiries/',
+            {
+                'full_name': 'Stage Customer',
+                'email': 'stagecust@example.com',
+                'phone': '9087563190',
+                'inquiry_type': 'BOOK_PROPERTY',
+                'property': self.property.pk,
+                'message': 'Reserve villa.',
+            },
+            format='json',
+        )
+        inq_id = inq_res.data['data']['id']
+
+        for stage_code, _ in Inquiry.STAGE_CHOICES:
+            mail.outbox.clear()
+            upd = self.client.patch(
+                f'/api/inquiries/{inq_id}/stage/',
+                {'stage': stage_code, 'stage_note': f'Note for {stage_code}'},
+                format='json',
+            )
+            self.assertEqual(upd.status_code, 200)
+            self.assertEqual(upd.data['data']['stage'], stage_code)
+            self.assertEqual(len(mail.outbox), 1)
+
+        # Non-staff user cannot access staff inquiry list
+        forbidden = self.client.get('/api/staff/inquiries/')
+        self.assertEqual(forbidden.status_code, 403)
+
+        # Staff user signs in by username and updates inquiry stage
+        self.client.credentials()
+        staff_login = self.client.post(
+            '/api/auth/login/',
+            {'email': 'admin', 'password': 'secure-admin-password'},
+            format='json',
+        )
+        self.assertEqual(staff_login.status_code, 200)
+        self.assertTrue(staff_login.data['user']['is_staff'])
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {staff_login.data["token"]}')
+
+        staff_list = self.client.get('/api/staff/inquiries/')
+        self.assertEqual(staff_list.status_code, 200)
+        self.assertGreaterEqual(len(staff_list.data['inquiries']), 1)
+
+        mail.outbox.clear()
+        staff_upd = self.client.patch(
+            f'/api/staff/inquiries/{inq_id}/stage/',
+            {'stage': 'COMPLETED', 'stage_note': 'All closed'},
+            format='json',
+        )
+        self.assertEqual(staff_upd.status_code, 200)
+        self.assertEqual(staff_upd.data['data']['stage'], 'COMPLETED')
+        self.assertEqual(len(mail.outbox), 1)

@@ -296,4 +296,25 @@ export const updateMyAccount = async (payload) => {
   return response.data;
 };
 
+export const updateCustomerInquiryStage = async (inquiryId, stage, stageNote = '') => {
+  const response = await api.patch(`/inquiries/${inquiryId}/stage/`, {
+    stage,
+    stage_note: stageNote,
+  });
+  return response.data;
+};
+
+export const fetchStaffInquiries = async () => {
+  const response = await api.get('/staff/inquiries/');
+  return response.data;
+};
+
+export const updateStaffInquiryStage = async (inquiryId, stage, stageNote = '') => {
+  const response = await api.patch(`/staff/inquiries/${inquiryId}/stage/`, {
+    stage,
+    stage_note: stageNote,
+  });
+  return response.data;
+};
+
 export default api;

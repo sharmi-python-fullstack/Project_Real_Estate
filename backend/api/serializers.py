@@ -92,14 +92,20 @@ class TestimonialSerializer(serializers.ModelSerializer):
 
 
 class CustomerProfileSerializer(serializers.ModelSerializer):
+    is_staff = serializers.SerializerMethodField()
+
     class Meta:
         model = CustomerProfile
         fields = [
             'id', 'full_name', 'email', 'mobile_number',
-            'is_registered_account', 'email_updates_enabled', 'sms_updates_enabled',
+            'is_registered_account', 'is_staff',
+            'email_updates_enabled', 'sms_updates_enabled',
             'created_at',
         ]
-        read_only_fields = ['id', 'email', 'is_registered_account', 'created_at']
+        read_only_fields = ['id', 'email', 'is_registered_account', 'is_staff', 'created_at']
+
+    def get_is_staff(self, obj):
+        return bool(obj.user_id and (obj.user.is_staff or obj.user.is_superuser))
 
 
 class RegisterSerializer(serializers.Serializer):
@@ -124,18 +130,21 @@ class RegisterSerializer(serializers.Serializer):
 
 
 class LoginSerializer(serializers.Serializer):
-    email = serializers.EmailField()
+    email = serializers.CharField(help_text='Registered email address or staff username.')
     password = serializers.CharField(write_only=True)
 
     def validate(self, attrs):
-        email = attrs.get('email', '').strip().lower()
+        identifier = attrs.get('email', '').strip()
         password = attrs.get('password', '')
-        user = User.objects.filter(email__iexact=email).first()
+        user = (
+            User.objects.filter(email__iexact=identifier).first()
+            or User.objects.filter(username__iexact=identifier).first()
+        )
         if not user:
-            raise serializers.ValidationError({'email': 'No registered account found for this email.'})
+            raise serializers.ValidationError({'email': 'No registered account found for this email or username.'})
         authed = authenticate(username=user.username, password=password)
         if not authed:
-            raise serializers.ValidationError({'password': 'Invalid email or password.'})
+            raise serializers.ValidationError({'password': 'Invalid credentials.'})
         attrs['user'] = authed
         return attrs
 
@@ -162,9 +171,9 @@ class InquirySerializer(serializers.ModelSerializer):
         fields = [
             'id', 'full_name', 'email', 'phone', 'inquiry_type', 'inquiry_type_label',
             'property', 'property_title', 'message', 'source', 'stage', 'stage_label',
-            'last_stage_email_sent_at', 'last_sms_sent_at', 'created_at',
+            'stage_note', 'last_stage_email_sent_at', 'last_sms_sent_at', 'created_at',
         ]
-        read_only_fields = ['stage', 'stage_label', 'last_stage_email_sent_at', 'last_sms_sent_at', 'created_at']
+        read_only_fields = ['stage', 'stage_label', 'stage_note', 'last_stage_email_sent_at', 'last_sms_sent_at', 'created_at']
 
     def validate_email(self, value):
         cleaned = (value or '').strip().lower()
@@ -182,6 +191,11 @@ class InquirySerializer(serializers.ModelSerializer):
         if attrs.get('inquiry_type') == 'BOOK_PROPERTY' and not attrs.get('property'):
             raise serializers.ValidationError({'property': 'Choose a property before submitting a booking request.'})
         return attrs
+
+
+class InquiryStageUpdateSerializer(serializers.Serializer):
+    stage = serializers.ChoiceField(choices=Inquiry.STAGE_CHOICES)
+    stage_note = serializers.CharField(required=False, allow_blank=True, default='')
 
 
 class SiteStatSerializer(serializers.ModelSerializer):

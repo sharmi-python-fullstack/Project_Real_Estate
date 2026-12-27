@@ -242,6 +242,24 @@ def _render_text(template_text, context):
         return None
 
 
+def normalize_e164_phone(phone):
+    """Format local 10-digit or international numbers into E.164 (+<country><digits>) for SMS gateways."""
+    cleaned = (phone or '').strip()
+    digits = re.sub(r'\D', '', cleaned)
+    if not digits:
+        return ''
+    if cleaned.startswith('+'):
+        return f'+{digits}'
+    configured_cc = (getattr(settings, 'DEFAULT_PHONE_COUNTRY_CODE', '') or '').strip()
+    if len(digits) == 10:
+        if configured_cc:
+            prefix = configured_cc if configured_cc.startswith('+') else f'+{configured_cc}'
+            return f'{prefix}{digits}'
+        # 10-digit mobile numbers starting with 6-9 are standard Indian mobiles (+91); others default to +1
+        return f'+91{digits}' if digits[0] in {'6', '7', '8', '9'} else f'+1{digits}'
+    return f'+{digits}'
+
+
 def is_live_email_configured():
     backend = (getattr(settings, 'EMAIL_BACKEND', '') or '').lower()
     if 'smtp' in backend:
@@ -327,9 +345,10 @@ def send_mobile_sms(recipient_phone, message, *, customer=None, inquiry=None):
     try:
         if backend == 'twilio' or (twilio_sid and twilio_token and twilio_from):
             provider = 'twilio'
+            e164_phone = normalize_e164_phone(cleaned_phone)
             url = f'https://api.twilio.com/2010-04-01/Accounts/{twilio_sid}/Messages.json'
             payload = urllib.parse.urlencode({
-                'To': cleaned_phone,
+                'To': e164_phone,
                 'From': twilio_from,
                 'Body': message,
             }).encode('utf-8')
@@ -349,8 +368,7 @@ def send_mobile_sms(recipient_phone, message, *, customer=None, inquiry=None):
                     error_message = f'Twilio HTTP {resp.status}'
         elif backend == 'brevo' or brevo_key:
             provider = 'brevo-sms'
-            digits = re.sub(r'\D', '', cleaned_phone)
-            e164_phone = f'+{digits}' if not cleaned_phone.startswith('+') else f'+{digits}'
+            e164_phone = normalize_e164_phone(cleaned_phone)
             payload = json.dumps({
                 'sender': (brevo_sender or 'NeloEstates')[:11],
                 'recipient': e164_phone,
