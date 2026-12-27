@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" fill="none">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="55%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.65"/>
+    </linearGradient>
+    <linearGradient id="floor" x1="0" y1="410" x2="800" y2="600" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#78350f"/>
+      <stop offset="100%" stop-color="#451a03"/>
+    </linearGradient>
+    <linearGradient id="brick" x1="0" y1="0" x2="800" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7c2d12"/>
+      <stop offset="100%" stop-color="#431407"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="420" fill="url(#brick)"/>
+  <g opacity="0.22" fill="#fed7aa">
+    <rect x="20" y="30" width="60" height="22" rx="2"/><rect x="92" y="30" width="60" height="22" rx="2"/>
+    <rect x="50" y="60" width="60" height="22" rx="2"/><rect x="650" y="45" width="65" height="22" rx="2"/>
+    <rect x="690" y="75" width="65" height="22" rx="2"/><rect x="25" y="130" width="55" height="22" rx="2"/>
+    <rect x="665" y="170" width="60" height="22" rx="2"/><rect x="40" y="260" width="55" height="22" rx="2"/>
+  </g>
+  <!-- Tall industrial loft windows -->
+  <rect x="170" y="55" width="210" height="330" rx="6" fill="url(#sky)" stroke="#0f172a" stroke-width="10"/>
+  <rect x="420" y="55" width="210" height="330" rx="6" fill="url(#sky)" stroke="#0f172a" stroke-width="10"/>
+  <!-- City skyline through windows -->
+  <path d="M180 380V220H210V170H240V250H270V140H295V235H330V185H365V380Z" fill="#0f172a" opacity="0.85"/>
+  <path d="M430 380V240H465V155H500V215H535V120H560V210H595V265H620V380Z" fill="#0f172a" opacity="0.85"/>
+  <g fill="#fbbf24" opacity="0.8">
+    <rect x="278" y="160" width="5" height="6"/><rect x="278" y="175" width="5" height="6"/><rect x="288" y="190" width="5" height="6"/>
+    <rect x="540" y="140" width="6" height="7"/><rect x="540" y="158" width="6" height="7"/><rect x="552" y="175" width="6" height="7"/>
+    <rect x="475" y="185" width="5" height="6"/><rect x="475" y="205" width="5" height="6"/><rect x="218" y="195" width="5" height="6"/>
+  </g>
+  <!-- Mullions -->
+  <path d="M275 55V385M170 165H380M170 275H380M525 55V385M420 165H630M420 275H630" stroke="#0f172a" stroke-width="6"/>
+  <!-- Hardwood floor -->
+  <polygon points="0,415 800,415 800,600 0,600" fill="url(#floor)"/>
+  <line x1="0" y1="455" x2="800" y2="455" stroke="#92400e" stroke-opacity="0.45" stroke-width="2"/>
+  <line x1="0" y1="505" x2="800" y2="505" stroke="#92400e" stroke-opacity="0.45" stroke-width="2"/>
+  <line x1="0" y1="555" x2="800" y2="555" stroke="#92400e" stroke-opacity="0.45" stroke-width="2"/>
+  <!-- Rug -->
+  <polygon points="150,455 650,455 710,565 90,565" fill="#e2e8f0" opacity="0.9"/>
+  <polygon points="175,470 625,470 675,550 125,550" fill="#cbd5e1" opacity="0.7"/>
+  <!-- Designer sofa -->
+  <rect x="210" y="365" width="380" height="82" rx="16" fill="#f8fafc"/>
+  <rect x="195" y="395" width="36" height="68" rx="10" fill="#e2e8f0"/>
+  <rect x="569" y="395" width="36" height="68" rx="10" fill="#e2e8f0"/>
+  <rect x="235" y="392" width="160" height="44" rx="8" fill="#e2e8f0"/>
+  <rect x="405" y="392" width="160" height="44" rx="8" fill="#e2e8f0"/>
+  <rect x="245" y="372" width="52" height="36" rx="8" fill="#d97706"/>
+  <rect x="502" y="372" width="52" height="36" rx="8" fill="#0f172a"/>
+  <!-- Coffee table -->
+  <rect x="305" y="485" width="190" height="22" rx="6" fill="#1e293b"/>
+  <rect x="325" y="507" width="10" height="24" fill="#0f172a"/>
+  <rect x="465" y="507" width="10" height="24" fill="#0f172a"/>
+  <!-- Warm pendant lights -->
+  <line x1="290" y1="0" x2="290" y2="95" stroke="#0f172a" stroke-width="3"/>
+  <circle cx="290" cy="108" r="20" fill="#fbbf24" opacity="0.9"/>
+  <circle cx="290" cy="108" r="42" fill="#fbbf24" opacity="0.18"/>
+  <line x1="510" y1="0" x2="510" y2="95" stroke="#0f172a" stroke-width="3"/>
+  <circle cx="510" cy="108" r="20" fill="#fbbf24" opacity="0.9"/>
+  <circle cx="510" cy="108" r="42" fill="#fbbf24" opacity="0.18"/>
+  <!-- Plant -->
+  <rect x="65" y="405" width="55" height="65" rx="8" fill="#cbd5e1"/>
+  <ellipse cx="92" cy="365" rx="34" ry="48" fill="#15803d"/>
+  <ellipse cx="72" cy="382" rx="22" ry="30" fill="#16a34a"/>
+  <ellipse cx="112" cy="382" rx="22" ry="30" fill="#166534"/>
+</svg>

@@ -143,11 +143,13 @@ USE_TZ = True
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 STORAGES = {
+    'default': {
+        'BACKEND': 'django.core.files.storage.FileSystemStorage',
+    },
     'staticfiles': {
-        'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage',
+        'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage',
     },
 }
-WHITENOISE_KEEP_ONLY_HASHED_FILES = True
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.0/ref/settings/#default-auto-field
@@ -171,7 +173,9 @@ CORS_ALLOWED_ORIGIN_REGEXES = [
 if not DEBUG:
     # The frontend is deployed as a Render Static Site. Set CORS_ALLOWED_ORIGINS
     # for a custom domain; this safe fallback supports its onrender.com URL.
-    CORS_ALLOWED_ORIGIN_REGEXES.append(r"^https://[a-z0-9-]+\.onrender\.com$")
+    CORS_ALLOWED_ORIGIN_REGEXES.append(r"^https://[a-z0-9.-]+\.onrender\.com$")
+else:
+    CORS_ALLOWED_ORIGIN_REGEXES.append(r"^https://[a-z0-9.-]+\.onrender\.com$")
 
 CORS_ALLOW_CREDENTIALS = True
 CORS_URLS_REGEX = r'^/api/.*$'
@@ -179,6 +183,9 @@ CORS_URLS_REGEX = r'^/api/.*$'
 CSRF_TRUSTED_ORIGINS = [
     origin.strip() for origin in os.getenv('CSRF_TRUSTED_ORIGINS', '').split(',') if origin.strip()
 ]
+if render_hostname := os.getenv('RENDER_EXTERNAL_HOSTNAME'):
+    CSRF_TRUSTED_ORIGINS.append(f'https://{render_hostname}')
+    ALLOWED_HOSTS.append('.onrender.com')
 
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
@@ -193,15 +200,30 @@ MEDIA_ROOT = BASE_DIR / 'media'
 # REST Framework Settings
 REST_FRAMEWORK = {
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
-    'PAGE_SIZE': 10,
+    'PAGE_SIZE': 24,
 }
 
-# Email defaults to Django's console backend for safe local development. Set the
-# EMAIL_* environment variables in production to deliver booking and sold notices.
-EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
+# Email defaults to SMTP when EMAIL_HOST credentials are configured, or Django's
+# console backend for safe local development.
+_smtp_configured = bool(
+    os.getenv('EMAIL_HOST') and os.getenv('EMAIL_HOST_USER') and os.getenv('EMAIL_HOST_PASSWORD')
+)
+EMAIL_BACKEND = os.getenv(
+    'EMAIL_BACKEND',
+    'django.core.mail.backends.smtp.EmailBackend'
+    if _smtp_configured
+    else 'django.core.mail.backends.console.EmailBackend',
+)
 EMAIL_HOST = os.getenv('EMAIL_HOST', '')
 EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
 EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
 EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'true').lower() == 'true'
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'noreply@nelorealestates.com')
+
+# Mobile SMS / WhatsApp notifications (supports 'twilio', 'webhook', or 'console')
+SMS_BACKEND = os.getenv('SMS_BACKEND', 'console')
+SMS_WEBHOOK_URL = os.getenv('SMS_WEBHOOK_URL', '')
+TWILIO_ACCOUNT_SID = os.getenv('TWILIO_ACCOUNT_SID', '')
+TWILIO_AUTH_TOKEN = os.getenv('TWILIO_AUTH_TOKEN', '')
+TWILIO_FROM_NUMBER = os.getenv('TWILIO_FROM_NUMBER', '')

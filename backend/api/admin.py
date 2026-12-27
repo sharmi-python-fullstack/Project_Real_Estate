@@ -3,10 +3,13 @@ from django.db import transaction
 
 from .models import (
     Agent,
-    InquiryEmailTemplate,
+    CustomerProfile,
+    FooterService,
     Inquiry,
+    InquiryEmailTemplate,
     InquiryTypeOption,
     Neighborhood,
+    NotificationLog,
     Property,
     PropertyImage,
     SiteSettings,
@@ -14,7 +17,11 @@ from .models import (
     Testimonial,
     WebsiteContent,
 )
-from .services import send_inquiry_stage_email, send_property_sold_notifications
+from .services import (
+    send_inquiry_notifications,
+    send_property_sold_notifications,
+    send_registered_users_property_alert,
+)
 
 
 admin.site.site_header = 'Nelo Real Estates Administration'
@@ -24,8 +31,23 @@ admin.site.index_title = 'Website content and property management'
 
 class PropertyImageInline(admin.TabularInline):
     model = PropertyImage
-    extra = 3
-    fields = ['image', 'caption']
+    extra = 2
+    fields = ['image', 'image_fallback_url', 'caption']
+
+
+@admin.action(description='Send Email & Mobile SMS property update to all registered users')
+def notify_registered_users_about_property(modeladmin, request, queryset):
+    total_email = 0
+    total_sms = 0
+    for prop in queryset:
+        result = send_registered_users_property_alert(prop)
+        total_email += result['email_count']
+        total_sms += result['sms_count']
+    modeladmin.message_user(
+        request,
+        f'Dispatched {total_email} email(s) and {total_sms} mobile SMS update(s) to registered users.',
+        level=messages.SUCCESS,
+    )
 
 
 @admin.register(Property)
@@ -36,9 +58,10 @@ class PropertyAdmin(admin.ModelAdmin):
     prepopulated_fields = {'slug': ('title',)}
     list_editable = ['is_featured', 'status']
     inlines = [PropertyImageInline]
+    actions = [notify_registered_users_about_property]
     fieldsets = (
         ('Basic Information', {
-            'fields': ('title', 'slug', 'description', 'price', 'cover_image')
+            'fields': ('title', 'slug', 'description', 'price', 'cover_image', 'cover_image_fallback_url')
         }),
         ('Property Details', {
             'fields': ('status', 'property_type', 'bedrooms', 'bathrooms', 'area_sqft')
@@ -65,42 +88,54 @@ class PropertyAdmin(admin.ModelAdmin):
             )
             self.message_user(
                 request,
-                'The property was marked as sold. Customers with enquiries for this property will receive a notification.',
+                'The property was marked as sold. Customers with enquiries for this property will receive compulsory email and mobile SMS notifications.',
                 level=messages.INFO,
             )
 
 
 @admin.register(Agent)
 class AgentAdmin(admin.ModelAdmin):
-    list_display = ['name', 'role', 'email', 'phone']
+    list_display = ['name', 'role', 'email', 'phone', 'sort_order']
+    list_editable = ['sort_order']
     search_fields = ['name', 'email', 'role']
+    ordering = ['sort_order', 'id']
 
 
 @admin.register(Testimonial)
 class TestimonialAdmin(admin.ModelAdmin):
-    list_display = ['client_name', 'client_role', 'rating']
+    list_display = ['client_name', 'client_role', 'rating', 'sort_order']
+    list_editable = ['sort_order']
     list_filter = ['rating']
     search_fields = ['client_name', 'quote']
+    ordering = ['sort_order', 'id']
+
+
+@admin.register(CustomerProfile)
+class CustomerProfileAdmin(admin.ModelAdmin):
+    list_display = ['full_name', 'email', 'mobile_number', 'is_registered_account', 'email_updates_enabled', 'sms_updates_enabled', 'created_at']
+    list_filter = ['is_registered_account', 'email_updates_enabled', 'sms_updates_enabled']
+    search_fields = ['full_name', 'email', 'mobile_number']
+    readonly_fields = ['created_at', 'updated_at', 'auth_token']
 
 
 @admin.register(Inquiry)
 class InquiryAdmin(admin.ModelAdmin):
-    list_display = ['full_name', 'email', 'inquiry_type', 'stage', 'property', 'created_at']
-    list_filter = ['inquiry_type', 'stage', 'created_at']
-    search_fields = ['full_name', 'email', 'message']
-    readonly_fields = ['created_at', 'last_stage_email_sent_at']
+    list_display = ['full_name', 'email', 'phone', 'inquiry_type', 'source', 'stage', 'property', 'created_at']
+    list_filter = ['inquiry_type', 'stage', 'source', 'created_at']
+    search_fields = ['full_name', 'email', 'phone', 'message']
+    readonly_fields = ['created_at', 'last_stage_email_sent_at', 'last_sms_sent_at']
     date_hierarchy = 'created_at'
     list_editable = ['stage']
     fieldsets = (
         ('Customer', {
-            'fields': ('full_name', 'email', 'phone')
+            'fields': ('customer', 'full_name', 'email', 'phone')
         }),
         ('Request', {
-            'fields': ('inquiry_type', 'property', 'message')
+            'fields': ('inquiry_type', 'property', 'message', 'source')
         }),
-        ('Workflow and customer email', {
-            'fields': ('stage', 'stage_note', 'last_stage_email_sent_at'),
-            'description': 'Changing the stage sends this customer the matching Inquiry email template after the record is saved.',
+        ('Workflow, email, and mobile SMS updates', {
+            'fields': ('stage', 'stage_note', 'last_stage_email_sent_at', 'last_sms_sent_at'),
+            'description': 'Changing the stage compulsorily sends both the matching Email and Mobile SMS update to this customer after saving.',
         }),
         ('Record details', {
             'fields': ('created_at',)
@@ -117,11 +152,11 @@ class InquiryAdmin(admin.ModelAdmin):
         if not change or previous_stage != obj.stage:
             inquiry_id = obj.pk
             transaction.on_commit(
-                lambda: send_inquiry_stage_email(Inquiry.objects.get(pk=inquiry_id))
+                lambda: send_inquiry_notifications(Inquiry.objects.get(pk=inquiry_id), is_new=not change)
             )
             self.message_user(
                 request,
-                f'A {obj.get_stage_display().lower()} email will be sent to {obj.email}.',
+                f'A {obj.get_stage_display().lower()} update will be sent via Email ({obj.email}) and Mobile SMS ({obj.phone}).',
                 level=messages.INFO,
             )
 
@@ -132,26 +167,53 @@ class InquiryTypeOptionAdmin(admin.ModelAdmin):
     list_editable = ['is_active', 'sort_order']
     list_filter = ['is_active']
     ordering = ['sort_order', 'id']
+    fieldsets = (
+        ('Option Settings', {'fields': ('code', 'label', 'is_active', 'sort_order')}),
+        ('Compulsory Email & Mobile SMS Templates for this Option', {
+            'fields': ('initial_email_subject', 'initial_email_body', 'initial_sms_body'),
+        }),
+    )
 
 
 @admin.register(InquiryEmailTemplate)
 class InquiryEmailTemplateAdmin(admin.ModelAdmin):
     list_display = ['stage', 'subject']
-    search_fields = ['subject', 'body']
+    search_fields = ['subject', 'body', 'sms_body']
     fieldsets = (
         ('Workflow stage', {'fields': ('stage',)}),
-        ('Email content', {
-            'fields': ('subject', 'body'),
-            'description': 'Use the placeholders listed below the body field to personalize each email.',
+        ('Email & Mobile SMS content', {
+            'fields': ('subject', 'body', 'sms_body'),
+            'description': 'Use the placeholders listed below the body field to personalize both email and SMS updates.',
         }),
     )
+
+
+@admin.register(NotificationLog)
+class NotificationLogAdmin(admin.ModelAdmin):
+    list_display = ['channel', 'recipient', 'status', 'provider', 'subject', 'created_at']
+    list_filter = ['channel', 'status', 'provider', 'created_at']
+    search_fields = ['recipient', 'subject', 'message']
+    readonly_fields = ['customer', 'inquiry', 'channel', 'recipient', 'subject', 'message', 'status', 'provider', 'error_message', 'created_at']
+
+
+@admin.register(FooterService)
+class FooterServiceAdmin(admin.ModelAdmin):
+    list_display = ['title', 'action_type', 'default_inquiry_type', 'is_active', 'sort_order']
+    list_editable = ['is_active', 'sort_order']
+    prepopulated_fields = {'slug': ('title',)}
+    ordering = ['sort_order', 'id']
 
 
 @admin.register(SiteSettings)
 class SiteSettingsAdmin(admin.ModelAdmin):
     fieldsets = (
         ('Brand and navigation', {
-            'fields': ('company_name', 'logo_image', 'nav_properties_label', 'nav_agents_label', 'nav_testimonials_label', 'nav_contact_label', 'nav_cta_label')
+            'fields': (
+                'company_name', 'site_title', 'site_meta_description',
+                'logo_image', 'logo_image_fallback_url',
+                'nav_properties_label', 'nav_agents_label', 'nav_testimonials_label',
+                'nav_contact_label', 'nav_cta_label',
+            )
         }),
         ('Hero', {
             'fields': ('hero_title', 'hero_subtitle', 'hero_image', 'hero_image_fallback_url', 'hero_search_button_label')
@@ -166,7 +228,7 @@ class SiteSettingsAdmin(admin.ModelAdmin):
             'fields': ('footer_description', 'footer_services', 'whatsapp_number', 'facebook_url', 'instagram_url', 'linkedin_url', 'youtube_url')
         }),
         ('Property assistant', {
-            'fields': ('assistant_title', 'assistant_welcome_text')
+            'fields': ('assistant_title', 'assistant_welcome_text', 'assistant_out_of_scope_message')
         }),
         ('Legal content', {
             'fields': ('privacy_policy', 'terms_of_service', 'cookie_policy')

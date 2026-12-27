@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 420" fill="none">
+  <defs>
+    <linearGradient id="pbg" x1="0" y1="0" x2="480" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e3a5f"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="420" fill="url(#pbg)"/>
+  <circle cx="240" cy="160" r="145" fill="#ffffff" opacity="0.06"/>
+  
+  <!-- Shoulders & Suit -->
+  <path d="M105 420 C115 278, 168 256, 212 256 L268 256 C312 256, 365 278, 375 420 Z" fill="#1e293b"/>
+  <!-- Shirt V -->
+  <polygon points="206,256 274,256 240,345" fill="#f8fafc"/>
+  <polygon points="232,272 248,272 251,342 229,342" fill="#d97706"/>
+  <!-- Neck -->
+  <rect x="218" y="208" width="44" height="58" rx="18" fill="#e8b896"/>
+  <!-- Face -->
+  <ellipse cx="240" cy="160" rx="56" ry="64" fill="#e8b896"/>
+  
+  <!-- Eyes & Smile -->
+  <circle cx="218" cy="158" r="4.5" fill="#1e293b"/>
+  <circle cx="262" cy="158" r="4.5" fill="#1e293b"/>
+  <path d="M224 182 Q240 194 256 182" stroke="#9a3412" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+  <g stroke="#1e293b" stroke-width="3.2" fill="none"><rect x="198" y="148" width="32" height="22" rx="6"/><rect x="250" y="148" width="32" height="22" rx="6"/><line x1="230" y1="158" x2="250" y2="158"/></g>
+  <path d="M182 148 C180 92, 300 92, 298 148 C276 124, 204 124, 182 148 Z" fill="#111827"/>
+</svg>

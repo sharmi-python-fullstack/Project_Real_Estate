@@ -1,29 +1,52 @@
-"""
-URL configuration for realestate_project project.
+from pathlib import Path
 
-The `urlpatterns` list routes URLs to views. For more information please see:
-    https://docs.djangoproject.com/en/5.0/topics/http/urls/
-Examples:
-Function views
-    1. Add an import:  from my_app import views
-    2. Add a URL to urlpatterns:  path('', views.home, name='home')
-Class-based views
-    1. Add an import:  from other_app.views import Home
-    2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
-Including another URLconf
-    1. Import the include() function: from django.urls import include, path
-    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
-"""
-from django.contrib import admin
-from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
+from django.contrib import admin
+from django.http import FileResponse, Http404, JsonResponse
+from django.urls import include, path, re_path
+from django.views.static import serve
+
+
+FRONTEND_DIST_DIR = Path(settings.BASE_DIR).parent / 'frontend' / 'dist'
+
+
+def root_view(request):
+    """Serve the built React static site if present locally, or an API directory index."""
+    dist_index = FRONTEND_DIST_DIR / 'index.html'
+    if dist_index.is_file():
+        return FileResponse(open(dist_index, 'rb'), content_type='text/html')
+    return JsonResponse({
+        'service': 'Nelo Real Estates API',
+        'status': 'ok',
+        'endpoints': {
+            'site_settings': '/api/site/',
+            'properties': '/api/properties/',
+            'agents': '/api/agents/',
+            'testimonials': '/api/testimonials/',
+            'inquiries': '/api/inquiries/',
+            'assistant_chat': '/api/assistant/chat/',
+            'register': '/api/auth/register/',
+            'login': '/api/auth/login/',
+            'admin': '/admin/',
+        },
+    })
+
+
+def dist_asset_view(request, path=''):
+    """Serve Vite dist assets when serving the built frontend directly through Django."""
+    if not FRONTEND_DIST_DIR.is_dir():
+        raise Http404('Static build not found')
+    return serve(request, path, document_root=FRONTEND_DIST_DIR)
+
 
 urlpatterns = [
+    path('', root_view, name='root'),
     path('admin/', admin.site.urls),
     path('api/', include('api.urls')),
+    re_path(r'^media/(?P<path>.*)$', serve, {'document_root': settings.MEDIA_ROOT}),
+    re_path(r'^(?P<path>(?:assets|images)/.*|favicon\.svg|icons\.svg)$', dist_asset_view),
 ]
 
-# Serve media files in development
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

@@ -1,8 +1,27 @@
 import axios from 'axios';
-import { demoAgents, demoProperties, demoTestimonials } from './demoData';
+import { demoAgents, demoProperties, demoSiteSettings, demoTestimonials } from './demoData';
 
-export const API_ORIGIN = import.meta.env.VITE_API_ORIGIN || 'http://127.0.0.1:8000';
+const resolveApiOrigin = () => {
+  const configured = (import.meta.env.VITE_API_ORIGIN || '').trim().replace(/\/+$/, '');
+  if (configured) return configured;
+  if (typeof window !== 'undefined') {
+    const { hostname, port } = window.location;
+    if ((hostname === 'localhost' || hostname === '127.0.0.1') && port.startsWith('517')) {
+      return 'http://127.0.0.1:8000';
+    }
+    if (hostname === 'localhost' || hostname === '127.0.0.1') {
+      return '';
+    }
+    if (hostname.endsWith('.onrender.com')) {
+      return hostname.includes('-api.') ? '' : 'https://nelo-real-estates-api.onrender.com';
+    }
+  }
+  return 'http://127.0.0.1:8000';
+};
+
+export const API_ORIGIN = resolveApiOrigin();
 const API_BASE_URL = `${API_ORIGIN}/api`;
+const TOKEN_STORAGE_KEY = 'nelo_auth_token';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -11,13 +30,50 @@ const api = axios.create({
   },
 });
 
-const isApiUnavailable = (error) => !error?.response || [502, 503, 504].includes(error.response.status);
+api.interceptors.request.use((config) => {
+  const token = getStoredToken();
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+export const getStoredToken = () => {
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+};
+
+export const setStoredToken = (token) => {
+  try {
+    if (token) localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } catch {
+    // Ignore storage restriction errors
+  }
+};
+
+export const clearStoredToken = () => {
+  try {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // Ignore storage restriction errors
+  }
+};
+
+const isApiUnavailable = (error) =>
+  !error?.response || [404, 502, 503, 504].includes(error.response.status);
+
+const isInvalidJsonResponse = (data) =>
+  typeof data === 'string' || data === null || data === undefined;
 
 const normalize = (value) => String(value || '').trim().toLowerCase();
 
 const filterDemoProperties = (filters = {}) => {
   const search = normalize(filters.search);
   const maxPrice = Number(filters.max_price);
+  const minPrice = Number(filters.min_price);
 
   return demoProperties.filter((property) => {
     if (filters.is_featured !== undefined && filters.is_featured !== '') {
@@ -29,6 +85,7 @@ const filterDemoProperties = (filters = {}) => {
     if (filters.property_type && property.property_type !== filters.property_type) return false;
     if (filters.city && !normalize(property.city).includes(normalize(filters.city))) return false;
     if (Number.isFinite(maxPrice) && maxPrice > 0 && property.price > maxPrice) return false;
+    if (Number.isFinite(minPrice) && minPrice > 0 && property.price < minPrice) return false;
 
     if (search) {
       const searchable = [
@@ -36,8 +93,11 @@ const filterDemoProperties = (filters = {}) => {
         property.city,
         property.address,
         property.property_type,
+        property.description,
         property.status.replace('_', ' '),
-      ].map(normalize).join(' ');
+      ]
+        .map(normalize)
+        .join(' ');
 
       if (!searchable.includes(search)) return false;
     }
@@ -46,11 +106,18 @@ const filterDemoProperties = (filters = {}) => {
   });
 };
 
-export const getMediaUrl = (value) => {
-  if (!value || value.startsWith('http://') || value.startsWith('https://')) {
-    return value;
+export const getMediaUrl = (value, fallback = '') => {
+  const target = value || fallback;
+  if (!target) return '';
+  if (
+    target.startsWith('http://') ||
+    target.startsWith('https://') ||
+    target.startsWith('data:') ||
+    target.startsWith('/images/')
+  ) {
+    return target;
   }
-  return `${API_ORIGIN}${value}`;
+  return `${API_ORIGIN}${target.startsWith('/') ? '' : '/'}${target}`;
 };
 
 export const getProperties = async (filters = {}) => {
@@ -60,6 +127,9 @@ export const getProperties = async (filters = {}) => {
   });
   try {
     const response = await api.get(`/properties/?${params.toString()}`);
+    if (isInvalidJsonResponse(response.data)) return filterDemoProperties(filters);
+    const items = response.data.results ?? response.data;
+    if (!Array.isArray(items)) return filterDemoProperties(filters);
     return response.data;
   } catch (error) {
     if (isApiUnavailable(error)) return filterDemoProperties(filters);
@@ -70,6 +140,10 @@ export const getProperties = async (filters = {}) => {
 export const getPropertyBySlug = async (slug) => {
   try {
     const response = await api.get(`/properties/${slug}/`);
+    if (isInvalidJsonResponse(response.data)) {
+      const fallback = demoProperties.find((item) => item.slug === slug);
+      if (fallback) return fallback;
+    }
     return response.data;
   } catch (error) {
     const property = demoProperties.find((item) => item.slug === slug);
@@ -81,7 +155,9 @@ export const getPropertyBySlug = async (slug) => {
 export const getAgents = async () => {
   try {
     const response = await api.get('/agents/');
-    return response.data;
+    if (isInvalidJsonResponse(response.data)) return demoAgents;
+    const items = response.data.results ?? response.data;
+    return Array.isArray(items) ? response.data : demoAgents;
   } catch (error) {
     if (isApiUnavailable(error)) return demoAgents;
     throw error;
@@ -91,7 +167,9 @@ export const getAgents = async () => {
 export const getTestimonials = async () => {
   try {
     const response = await api.get('/testimonials/');
-    return response.data;
+    if (isInvalidJsonResponse(response.data)) return demoTestimonials;
+    const items = response.data.results ?? response.data;
+    return Array.isArray(items) ? response.data : demoTestimonials;
   } catch (error) {
     if (isApiUnavailable(error)) return demoTestimonials;
     throw error;
@@ -101,15 +179,118 @@ export const getTestimonials = async () => {
 export const getSiteSettings = async () => {
   try {
     const response = await api.get('/site/');
+    if (isInvalidJsonResponse(response.data) || typeof response.data !== 'object') {
+      return demoSiteSettings;
+    }
     return response.data;
   } catch (error) {
-    if (isApiUnavailable(error)) return {};
+    if (isApiUnavailable(error)) return demoSiteSettings;
     throw error;
   }
 };
 
 export const createInquiry = async (data) => {
   const response = await api.post('/inquiries/', data);
+  return response.data;
+};
+
+const offlineAssistantReply = (message) => {
+  const text = normalize(message);
+  const offTopic = /(weather|joke|poem|president|prime minister|cricket|football|python|javascript|recipe|capital of|2\s*\+\s*2)/.test(text);
+  const realEstateWords = /(property|properties|house|home|villa|apartment|loft|penthouse|cabin|commercial|agent|service|neighborhood|testimonial|contact|book|tour|rent|buy|sell|nelo|chicago|miami|austin|denver|new york|los angeles)/.test(text);
+
+  if (!text || (offTopic && !realEstateWords) || !realEstateWords) {
+    return {
+      in_scope: false,
+      intent: 'OUT_OF_SCOPE',
+      reply: demoSiteSettings.assistant_out_of_scope_message,
+      properties: [],
+      agents: [],
+      suggested_prompts: ['Show all properties', 'Properties in Chicago', 'Meet our agents'],
+    };
+  }
+
+  if (text.includes('agent')) {
+    return {
+      in_scope: true,
+      intent: 'AGENTS_INFO',
+      reply: demoAgents.map((a) => `• ${a.name} — ${a.role} (${a.phone} | ${a.email})`).join('\n'),
+      properties: [],
+      agents: demoAgents,
+      suggested_prompts: ['Show all properties', 'Book a property'],
+    };
+  }
+
+  const matched = filterDemoProperties({ search: text });
+  const list = matched.length ? matched : (text.includes('all') || text.includes('show') ? demoProperties : []);
+  if (list.length) {
+    return {
+      in_scope: true,
+      intent: 'PROPERTY_SEARCH',
+      reply: `I found ${list.length} matching properties. Select Book Property or Schedule Tour below.`,
+      properties: list,
+      agents: [],
+      suggested_prompts: ['Chicago', 'Miami', 'Book a property'],
+    };
+  }
+
+  return {
+    in_scope: true,
+    intent: 'NO_PROPERTY_MATCH',
+    reply: 'Try searching by city (Chicago, Miami, New York, Austin, Denver, Los Angeles) or say "Show all properties".',
+    properties: [],
+    agents: [],
+    suggested_prompts: ['Show all properties', 'Properties in Chicago', 'Meet our agents'],
+  };
+};
+
+export const sendAssistantMessage = async (message, selectedPropertyId = null) => {
+  try {
+    const response = await api.post('/assistant/chat/', {
+      message,
+      selected_property_id: selectedPropertyId,
+    });
+    if (isInvalidJsonResponse(response.data) || typeof response.data !== 'object') {
+      return offlineAssistantReply(message);
+    }
+    return response.data;
+  } catch (error) {
+    if (isApiUnavailable(error)) {
+      return offlineAssistantReply(message);
+    }
+    throw error;
+  }
+};
+
+export const registerUser = async (payload) => {
+  const response = await api.post('/auth/register/', payload);
+  if (response.data?.token) setStoredToken(response.data.token);
+  return response.data;
+};
+
+export const loginUser = async (payload) => {
+  const response = await api.post('/auth/login/', payload);
+  if (response.data?.token) setStoredToken(response.data.token);
+  return response.data;
+};
+
+export const logoutUser = async () => {
+  try {
+    await api.post('/auth/logout/');
+  } catch {
+    // Ignore logout transport issues
+  } finally {
+    clearStoredToken();
+  }
+};
+
+export const fetchMyAccount = async () => {
+  const response = await api.get('/auth/me/');
+  return response.data;
+};
+
+export const updateMyAccount = async (payload) => {
+  const response = await api.patch('/auth/me/', payload);
   return response.data;
 };
 
