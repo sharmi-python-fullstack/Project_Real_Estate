@@ -198,7 +198,10 @@ MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 # REST Framework Settings
+# Use explicit Bearer token lookups in views rather than cookie SessionAuthentication
+# so admin sessions on the same host never trigger CSRF 403s on public API POSTs.
 REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [],
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 24,
 }
@@ -221,9 +224,11 @@ EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
 EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'true').lower() == 'true'
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'noreply@nelorealestates.com')
 
-# Mobile SMS / WhatsApp notifications (supports 'twilio', 'webhook', or 'console')
+# Mobile SMS / WhatsApp notifications (supports 'twilio', 'brevo', 'webhook', or 'console')
 SMS_BACKEND = os.getenv('SMS_BACKEND', 'console')
 SMS_WEBHOOK_URL = os.getenv('SMS_WEBHOOK_URL', '')
 TWILIO_ACCOUNT_SID = os.getenv('TWILIO_ACCOUNT_SID', '')
 TWILIO_AUTH_TOKEN = os.getenv('TWILIO_AUTH_TOKEN', '')
 TWILIO_FROM_NUMBER = os.getenv('TWILIO_FROM_NUMBER', '')
+BREVO_API_KEY = os.getenv('BREVO_API_KEY', '')
+BREVO_SMS_SENDER = os.getenv('BREVO_SMS_SENDER', 'NeloEstates')

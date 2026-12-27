@@ -2,8 +2,10 @@ import axios from 'axios';
 import { demoAgents, demoProperties, demoSiteSettings, demoTestimonials } from './demoData';
 
 const resolveApiOrigin = () => {
-  const configured = (import.meta.env.VITE_API_ORIGIN || '').trim().replace(/\/+$/, '');
-  if (configured) return configured;
+  const configuredRaw = (import.meta.env.VITE_API_ORIGIN || '').trim().replace(/\/+$/, '');
+  if (configuredRaw) {
+    return /^https?:\/\//i.test(configuredRaw) ? configuredRaw : `https://${configuredRaw}`;
+  }
   if (typeof window !== 'undefined') {
     const { hostname, port } = window.location;
     if ((hostname === 'localhost' || hostname === '127.0.0.1') && port.startsWith('517')) {

@@ -242,13 +242,34 @@ def _render_text(template_text, context):
         return None
 
 
+def is_live_email_configured():
+    backend = (getattr(settings, 'EMAIL_BACKEND', '') or '').lower()
+    if 'smtp' in backend:
+        return bool(getattr(settings, 'EMAIL_HOST', '') and getattr(settings, 'EMAIL_HOST_USER', ''))
+    return 'console' not in backend and 'locmem' not in backend
+
+
+def is_live_sms_configured():
+    backend = (getattr(settings, 'SMS_BACKEND', '') or '').strip().lower()
+    if backend == 'twilio' or (
+        getattr(settings, 'TWILIO_ACCOUNT_SID', '')
+        and getattr(settings, 'TWILIO_AUTH_TOKEN', '')
+        and getattr(settings, 'TWILIO_FROM_NUMBER', '')
+    ):
+        return True
+    if backend == 'brevo' or getattr(settings, 'BREVO_API_KEY', ''):
+        return True
+    if backend == 'webhook' and getattr(settings, 'SMS_WEBHOOK_URL', ''):
+        return True
+    return False
+
+
 def send_email_notification(recipient_email, subject, message, *, customer=None, inquiry=None):
     """Send an email and record the delivery outcome in NotificationLog."""
     if not recipient_email:
-        return False
+        return {'sent': False, 'status': 'FAILED', 'error': 'Missing recipient email.'}
 
     backend_name = getattr(settings, 'EMAIL_BACKEND', '')
-    is_console = 'console' in backend_name.lower() or 'locmem' in backend_name.lower()
     provider_name = 'django-smtp' if 'smtp' in backend_name.lower() else backend_name.rsplit('.', 1)[-1]
 
     try:
@@ -267,7 +288,7 @@ def send_email_notification(recipient_email, subject, message, *, customer=None,
         if sent and inquiry is not None:
             inquiry.last_stage_email_sent_at = timezone.now()
             inquiry.save(update_fields=['last_stage_email_sent_at'])
-        return sent
+        return {'sent': sent, 'status': status_value, 'error': ''}
     except Exception as exc:
         logger.exception('Could not send email notification to %s.', recipient_email)
         NotificationLog.objects.create(
@@ -281,19 +302,21 @@ def send_email_notification(recipient_email, subject, message, *, customer=None,
             provider=provider_name,
             error_message=str(exc),
         )
-        return False
+        return {'sent': False, 'status': 'FAILED', 'error': str(exc)}
 
 
 def send_mobile_sms(recipient_phone, message, *, customer=None, inquiry=None):
-    """Send a mobile SMS via Twilio, Webhook, or Console backend and record NotificationLog."""
+    """Send a mobile SMS via Twilio, Brevo, Webhook, or Console backend and record NotificationLog."""
     cleaned_phone = (recipient_phone or '').strip()
     if not cleaned_phone:
-        return False
+        return {'sent': False, 'status': 'FAILED', 'error': 'Missing recipient mobile number.'}
 
     backend = (getattr(settings, 'SMS_BACKEND', 'console') or 'console').strip().lower()
     twilio_sid = getattr(settings, 'TWILIO_ACCOUNT_SID', '')
     twilio_token = getattr(settings, 'TWILIO_AUTH_TOKEN', '')
     twilio_from = getattr(settings, 'TWILIO_FROM_NUMBER', '')
+    brevo_key = getattr(settings, 'BREVO_API_KEY', '')
+    brevo_sender = getattr(settings, 'BREVO_SMS_SENDER', 'NeloEstates')
     webhook_url = getattr(settings, 'SMS_WEBHOOK_URL', '')
 
     status_value = 'SIMULATED'
@@ -324,6 +347,33 @@ def send_mobile_sms(recipient_phone, message, *, customer=None, inquiry=None):
                     status_value = 'FAILED'
                     delivered = False
                     error_message = f'Twilio HTTP {resp.status}'
+        elif backend == 'brevo' or brevo_key:
+            provider = 'brevo-sms'
+            digits = re.sub(r'\D', '', cleaned_phone)
+            e164_phone = f'+{digits}' if not cleaned_phone.startswith('+') else f'+{digits}'
+            payload = json.dumps({
+                'sender': (brevo_sender or 'NeloEstates')[:11],
+                'recipient': e164_phone,
+                'content': message[:160],
+                'type': 'transactional',
+            }).encode('utf-8')
+            req = urllib.request.Request(
+                'https://api.brevo.com/v3/transactionalSMS/sms',
+                data=payload,
+                headers={
+                    'api-key': brevo_key,
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                },
+                method='POST',
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                if 200 <= resp.status < 300:
+                    status_value = 'SENT'
+                else:
+                    status_value = 'FAILED'
+                    delivered = False
+                    error_message = f'Brevo SMS HTTP {resp.status}'
         elif backend == 'webhook' and webhook_url:
             provider = 'webhook-sms'
             payload = json.dumps({
@@ -369,7 +419,7 @@ def send_mobile_sms(recipient_phone, message, *, customer=None, inquiry=None):
     if delivered and inquiry is not None:
         inquiry.last_sms_sent_at = timezone.now()
         inquiry.save(update_fields=['last_sms_sent_at'])
-    return delivered
+    return {'sent': delivered, 'status': status_value, 'error': error_message}
 
 
 def send_inquiry_notifications(inquiry, *, is_new=False):
@@ -431,20 +481,27 @@ def send_inquiry_notifications(inquiry, *, is_new=False):
         )
 
     customer = inquiry.customer
-    email_sent = send_email_notification(
+    email_res = send_email_notification(
         inquiry.email,
         subject,
         email_body,
         customer=customer,
         inquiry=inquiry,
     )
-    sms_sent = send_mobile_sms(
+    sms_res = send_mobile_sms(
         inquiry.phone,
         sms_body,
         customer=customer,
         inquiry=inquiry,
     )
-    return {'email_sent': email_sent, 'sms_sent': sms_sent}
+    return {
+        'email_sent': email_res['sent'],
+        'email_status': email_res['status'],
+        'email_error': email_res['error'],
+        'sms_sent': sms_res['sent'],
+        'sms_status': sms_res['status'],
+        'sms_error': sms_res['error'],
+    }
 
 
 def send_inquiry_stage_email(inquiry):
@@ -470,9 +527,14 @@ def send_registration_notifications(customer):
         f'{company_name}: Welcome {customer.full_name}! Your registration is confirmed. '
         f'Email & SMS updates are now active for all property options you select.'
     )
-    email_sent = send_email_notification(customer.email, subject, email_body, customer=customer)
-    sms_sent = send_mobile_sms(customer.mobile_number, sms_body, customer=customer)
-    return {'email_sent': email_sent, 'sms_sent': sms_sent}
+    email_res = send_email_notification(customer.email, subject, email_body, customer=customer)
+    sms_res = send_mobile_sms(customer.mobile_number, sms_body, customer=customer)
+    return {
+        'email_sent': email_res['sent'],
+        'email_status': email_res['status'],
+        'sms_sent': sms_res['sent'],
+        'sms_status': sms_res['status'],
+    }
 
 
 def send_property_sold_notifications(property_obj):
@@ -501,13 +563,14 @@ def send_property_sold_notifications(property_obj):
         email_key = inquiry.email.strip().lower()
         if email_key and email_key not in seen_emails:
             seen_emails.add(email_key)
-            if send_email_notification(
+            res = send_email_notification(
                 inquiry.email,
                 subject,
                 email_message,
                 customer=inquiry.customer,
                 inquiry=inquiry,
-            ):
+            )
+            if res['sent']:
                 sent_count += 1
 
         phone_key = re.sub(r'\D', '', inquiry.phone or '')
@@ -550,10 +613,10 @@ def send_registered_users_property_alert(property_obj, custom_message=''):
 
     for customer in customers:
         if customer.email_updates_enabled and customer.email:
-            if send_email_notification(customer.email, subject, email_body, customer=customer):
+            if send_email_notification(customer.email, subject, email_body, customer=customer)['sent']:
                 email_count += 1
         if customer.sms_updates_enabled and customer.mobile_number:
-            if send_mobile_sms(customer.mobile_number, sms_body, customer=customer):
+            if send_mobile_sms(customer.mobile_number, sms_body, customer=customer)['sent']:
                 sms_count += 1
 
     return {'email_count': email_count, 'sms_count': sms_count}

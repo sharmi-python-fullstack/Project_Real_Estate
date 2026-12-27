@@ -23,6 +23,8 @@ from .serializers import (
 from .services import (
     generate_auth_token,
     get_site_settings,
+    is_live_email_configured,
+    is_live_sms_configured,
     send_inquiry_notifications,
     send_registration_notifications,
     upsert_customer_profile,
@@ -105,7 +107,12 @@ class TestimonialListView(generics.ListAPIView):
 
 class SiteSettingsView(APIView):
     def get(self, request):
-        return Response(SiteSettingsSerializer(get_site_settings(), context={'request': request}).data)
+        data = SiteSettingsSerializer(get_site_settings(), context={'request': request}).data
+        data['notification_capabilities'] = {
+            'email_configured': is_live_email_configured(),
+            'sms_configured': is_live_sms_configured(),
+        }
+        return Response(data)
 
 
 class RegisterView(APIView):
@@ -254,10 +261,16 @@ class InquiryCreateView(generics.CreateAPIView):
                 'message': message,
                 'stage_email_sent': delivery['email_sent'],
                 'email_sent': delivery['email_sent'],
+                'email_status': delivery['email_status'],
+                'email_error': delivery['email_error'],
                 'sms_sent': delivery['sms_sent'],
+                'sms_status': delivery['sms_status'],
+                'sms_error': delivery['sms_error'],
                 'notifications_sent': {
                     'email': inquiry.email if delivery['email_sent'] else None,
                     'mobile': inquiry.phone if delivery['sms_sent'] else None,
+                    'email_status': delivery['email_status'],
+                    'sms_status': delivery['sms_status'],
                 },
                 'data': InquirySerializer(inquiry).data,
             },

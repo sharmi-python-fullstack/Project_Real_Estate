@@ -161,6 +161,8 @@ const PropertyAssistant = ({
 
       const emailTarget = res.notifications_sent?.email || bookingForm.email;
       const phoneTarget = res.notifications_sent?.mobile || bookingForm.phone;
+      const emailStatus = res.email_status || res.notifications_sent?.email_status || 'SENT';
+      const smsStatus = res.sms_status || res.notifications_sent?.sms_status || 'SENT';
 
       setMessages((prev) => [
         ...prev,
@@ -169,9 +171,12 @@ const PropertyAssistant = ({
           role: 'assistant',
           text:
             `${res.message}\n\n` +
-            `Compulsory confirmation updates sent to:\n` +
-            `• Email: ${emailTarget}\n` +
-            `• Mobile SMS: ${phoneTarget}`,
+            `Notification delivery status:\n` +
+            `• Email (${emailTarget}): ${emailStatus}\n` +
+            `• Mobile SMS (${phoneTarget}): ${smsStatus}` +
+            (emailStatus === 'SIMULATED' || smsStatus === 'SIMULATED'
+              ? '\n\n(Saved to backend Notification Logs; configure live SMTP/SMS keys on Render for external delivery.)'
+              : ''),
           isBookingSuccess: true,
           properties: [],
           agents: [],

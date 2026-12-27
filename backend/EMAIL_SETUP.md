@@ -64,6 +64,14 @@ TWILIO_AUTH_TOKEN=<your Twilio Auth Token>
 TWILIO_FROM_NUMBER=<your Twilio phone number e.g. +15551234567>
 ```
 
+Or use **Brevo Transactional SMS** (using your Brevo API key):
+
+```text
+SMS_BACKEND=brevo
+BREVO_API_KEY=<your Brevo v3 API key>
+BREVO_SMS_SENDER=NeloEstates
+```
+
 Or use a generic webhook gateway by setting `SMS_BACKEND=webhook` and `SMS_WEBHOOK_URL=https://your-gateway-endpoint`.
 
 ## Optional Gemini LLM phrasing for Nelo AI Property Assistant

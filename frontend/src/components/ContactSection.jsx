@@ -93,6 +93,10 @@ const ContactSection = ({
         message: response.message || 'Thank you! We have received your inquiry.',
         email: response.notifications_sent?.email || formData.email,
         mobile: response.notifications_sent?.mobile || formData.phone,
+        emailStatus: response.email_status || response.notifications_sent?.email_status || 'SENT',
+        smsStatus: response.sms_status || response.notifications_sent?.sms_status || 'SENT',
+        emailError: response.email_error || '',
+        smsError: response.sms_error || '',
       });
       setFormData({
         ...emptyForm,
@@ -202,8 +206,20 @@ const ContactSection = ({
                   <CheckCircle className="w-4 h-4 text-green-600" />
                   <span>{successInfo.message}</span>
                 </div>
-                <div className="text-xs text-green-700">
-                  Updates dispatched to Email ({successInfo.email}) &amp; Mobile ({successInfo.mobile}).
+                <div className="text-xs text-green-700 space-y-0.5">
+                  <div>
+                    Email ({successInfo.email}): <strong>{successInfo.emailStatus}</strong>
+                    {successInfo.emailError ? ` — ${successInfo.emailError}` : ''}
+                  </div>
+                  <div>
+                    Mobile SMS ({successInfo.mobile}): <strong>{successInfo.smsStatus}</strong>
+                    {successInfo.smsError ? ` — ${successInfo.smsError}` : ''}
+                  </div>
+                  {(successInfo.emailStatus === 'SIMULATED' || successInfo.smsStatus === 'SIMULATED') && (
+                    <div className="text-amber-800 pt-1">
+                      Saved in backend Notification Logs. Configure live SMTP/SMS environment variables on Render for external delivery.
+                    </div>
+                  )}
                 </div>
               </div>
             )}

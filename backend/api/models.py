@@ -249,7 +249,7 @@ class Inquiry(models.Model):
     )
     full_name = models.CharField(max_length=100)
     email = models.EmailField()
-    phone = models.CharField(max_length=20)
+    phone = models.CharField(max_length=25)
     inquiry_type = models.CharField(max_length=20, choices=INQUIRY_TYPE_CHOICES)
     property = models.ForeignKey(Property, on_delete=models.SET_NULL, null=True, blank=True)
     message = models.TextField()
