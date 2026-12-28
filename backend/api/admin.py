@@ -213,11 +213,14 @@ class InquiryAdmin(admin.ModelAdmin):
 
     @admin.display(description='Last Email / SMS')
     def last_delivery_status(self, obj):
-        latest_email = obj.notifications.filter(channel='EMAIL').first()
-        latest_sms = obj.notifications.filter(channel='SMS').first()
-        e_txt = latest_email.status if latest_email else 'NONE'
-        s_txt = latest_sms.status if latest_sms else 'NONE'
-        return f'Email: {e_txt} | SMS: {s_txt}'
+        try:
+            latest_email = obj.notifications.filter(channel='EMAIL').first()
+            latest_sms = obj.notifications.filter(channel='SMS').first()
+            e_txt = latest_email.status if latest_email else 'NONE'
+            s_txt = latest_sms.status if latest_sms else 'NONE'
+            return f'Email: {e_txt} | SMS: {s_txt}'
+        except Exception:
+            return 'Email: ? | SMS: ?'
 
     def save_model(self, request, obj, form, change):
         previous_stage = None
