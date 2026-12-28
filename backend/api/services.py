@@ -261,6 +261,8 @@ def normalize_e164_phone(phone):
 
 
 def is_live_email_configured():
+    if getattr(settings, 'BREVO_API_KEY', ''):
+        return True
     backend = (getattr(settings, 'EMAIL_BACKEND', '') or '').lower()
     if 'smtp' in backend:
         return bool(getattr(settings, 'EMAIL_HOST', '') and getattr(settings, 'EMAIL_HOST_USER', ''))
@@ -417,6 +419,16 @@ def send_mobile_sms(recipient_phone, message, *, customer=None, inquiry=None):
             print(f'[MOBILE SMS UPDATE -> {cleaned_phone}] {message}')
             status_value = 'SIMULATED'
             delivered = True
+    except urllib.error.HTTPError as exc:
+        detail = ''
+        try:
+            detail = exc.read().decode('utf-8', 'replace')[:400]
+        except Exception:
+            pass
+        logger.exception('HTTP error sending SMS notification to %s: %s', cleaned_phone, detail)
+        status_value = 'FAILED'
+        delivered = False
+        error_message = f'HTTP {exc.code}: {detail}' if detail else str(exc)
     except (urllib.error.URLError, Exception) as exc:
         logger.exception('Failed sending SMS notification to %s.', cleaned_phone)
         status_value = 'FAILED'
